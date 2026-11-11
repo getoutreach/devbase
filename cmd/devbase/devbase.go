@@ -68,6 +68,7 @@ func main() {
 		newTomlqCommand(),
 		newVaultCommand(),
 		newStencilCommand(),
+		newReleaseCommand(),
 		// <</Stencil::Block>>
 	}
 
