@@ -57,7 +57,8 @@ var errNoCommonAncestor = errors.New("no common ancestor")
 // credentials of the clone. See ErrMissingObject and ErrShallowClone for
 // the errors.
 func MergeBaseFiles(ctx context.Context, dir, base string, files []string) (map[string]string, error) {
-	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true})
+	// The common git directory holds the refs, objects and shallow file of a linked worktree.
+	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
 	if err != nil {
 		return nil, fmt.Errorf("open git repository containing %s: %w", dir, err)
 	}

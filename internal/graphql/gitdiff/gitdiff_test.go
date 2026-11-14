@@ -155,7 +155,7 @@ func TestMergeBaseFilesBelowSubmodule(t *testing.T) {
 	root := t.TempDir()
 	runGit(t, root, "init", "-q", "-b", "main")
 	runGit(t, root, "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("a", 40)+",vendor/lib")
-	runGit(t, root, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "base")
+	runGit(t, root, "commit", "-q", "-m", "base")
 
 	// MergeBaseFiles resolves symlinks of the file, so the file must exist in the working tree.
 	assert.NilError(t, os.MkdirAll(filepath.Join(root, "vendor", "lib"), 0o755))
@@ -166,14 +166,13 @@ func TestMergeBaseFilesBelowSubmodule(t *testing.T) {
 	assert.Equal(t, len(content), 0)
 }
 
-// runGit runs git in dir, without the git configuration of the user or the system. It fails the
-// test when git fails.
+// runGit runs git in dir and fails the test when git fails.
 func runGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 
-	cmd := exec.CommandContext(t.Context(), "git", args...)
+	identity := []string{"-c", "user.name=test", "-c", "user.email=test@example.com"}
+	cmd := exec.CommandContext(t.Context(), "git", append(identity, args...)...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
 	out, err := cmd.CombinedOutput()
 	assert.NilError(t, err, "git %s: %s", strings.Join(args, " "), out)
 }
@@ -380,4 +379,34 @@ func TestBlobViaGoGitFetchesFromTheRemote(t *testing.T) {
 	content, err := remote.fetch(t.Context(), missing)
 	assert.NilError(t, err, "go-git could not fetch the blob from a remote that uses %s", remoteKind(remote.url))
 	assert.Equal(t, blobHash(content), missing.String())
+}
+
+// TestMergeBaseFilesLinkedWorktree checks that the merge base is read when dir is a linked git
+// worktree, where the refs and objects are in the common git directory.
+func TestMergeBaseFilesLinkedWorktree(t *testing.T) {
+	root, _, baseName := newTestRepo(t)
+
+	worktree := filepath.Join(t.TempDir(), "linked")
+	runGit(t, root, "worktree", "add", "-q", "-b", "linked", worktree, "feature")
+	assert.NilError(t, os.WriteFile(filepath.Join(worktree, "new.graphql"), []byte("type Bar { a: String }\n"), 0o600))
+	runGit(t, worktree, "add", "-A")
+	runGit(t, worktree, "commit", "-q", "-m", "add new.graphql")
+
+	content, err := MergeBaseFiles(t.Context(), worktree, baseName, []string{"schema.graphql", "new.graphql"})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, content, map[string]string{"schema.graphql": "type Foo { a: String }\n"})
+}
+
+// TestMergeBaseFilesShallowCloneLinkedWorktree checks that a linked worktree of a shallow clone
+// is detected as shallow, although the shallow file is in the common git directory.
+func TestMergeBaseFilesShallowCloneLinkedWorktree(t *testing.T) {
+	root, _, baseName := newTestRepo(t)
+
+	clonePath := filepath.Join(t.TempDir(), "clone")
+	runGit(t, root, "clone", "-q", "--depth", "1", "file://"+root, clonePath)
+	worktree := filepath.Join(t.TempDir(), "linked")
+	runGit(t, clonePath, "worktree", "add", "-q", "--detach", worktree)
+
+	_, err := MergeBaseFiles(t.Context(), worktree, baseName, []string{"schema.graphql"})
+	assert.Assert(t, errors.Is(err, ErrShallowClone), "%v", err)
 }
