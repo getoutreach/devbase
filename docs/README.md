@@ -29,6 +29,7 @@ From there you can run `stencil`, you'll now be able to start using `devbase`!
 
 * [Makefile Targets](./makefile.md)
 * [Stencil Upgrade](./stencil-upgrade.md)
+* [Releasing](./releasing.md)
 
 ## Contributing
 
