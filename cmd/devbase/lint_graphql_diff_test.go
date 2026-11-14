@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,18 +133,6 @@ func runGraphQLDiff(t *testing.T, dir, base string) (string, error) {
 	err := cmd.Run(t.Context(), []string{"graphql", "--diff", "--base", base, "schema.graphql"})
 
 	return out.String(), err
-}
-
-// runGit runs git in dir, without the git configuration of the user or the system. It fails the
-// test when git fails.
-func runGit(t *testing.T, dir string, args ...string) {
-	t.Helper()
-
-	cmd := exec.CommandContext(t.Context(), "git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
-	out, err := cmd.CombinedOutput()
-	assert.NilError(t, err, "git %s: %s", strings.Join(args, " "), out)
 }
 
 // newDiffRepo builds a repository whose base branch already has one naming-convention violation
