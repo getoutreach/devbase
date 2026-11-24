@@ -51,16 +51,17 @@ var errNotTOML = errors.New("mise config path does not end in .toml")
 const lockPlatformPrefix = "platforms."
 
 // requestedVersion returns the version that one item of a tool's value
-// requests: a version string, or a table with a version key.
-func requestedVersion(item any) (string, bool) {
+// requests: a version string, or a table with a version key. It returns
+// "" if the item requests no version.
+func requestedVersion(item any) string {
 	switch v := item.(type) {
 	case string:
-		return v, true
+		return v
 	case map[string]any:
-		version, ok := v["version"].(string)
-		return version, ok
+		version, _ := v["version"].(string)
+		return version
 	}
-	return "", false
+	return ""
 }
 
 // parseConfig returns the versions that the [tools] table of a mise
@@ -93,7 +94,7 @@ func parseConfig(data []byte) (map[string][]string, error) {
 
 		var versions []string
 		for _, item := range items {
-			if version, ok := requestedVersion(item); ok {
+			if version := requestedVersion(item); version != "" {
 				versions = append(versions, version)
 			}
 		}

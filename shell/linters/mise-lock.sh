@@ -29,11 +29,7 @@ linter() {
     return 0
   fi
 
-  if [[ -f mise.toml ]]; then
-    found+=(mise.toml)
-  fi
-
-  run_command "mise-lock" "$DIR/cli.sh" lint mise-lock "${found[@]}" || return 1
+  run_command "mise-lock" "$DIR/cli.sh" lint mise-lock "${found[@]}" mise.toml || return 1
 }
 
 formatter() {
