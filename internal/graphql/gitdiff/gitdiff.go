@@ -5,7 +5,10 @@
 
 // Package gitdiff resolves the merge-base commit between HEAD and a
 // base ref using go-git, then reads file content from that commit's
-// tree. It has no GraphQL-specific knowledge; the graphql lint --diff
+// tree. In a partial clone, a missing blob is fetched from the remote
+// with go-git, or with git if go-git cannot. MergeBaseFiles returns
+// ErrMissingObject when a needed tree or blob cannot be fetched. The
+// package has no GraphQL-specific knowledge; the graphql lint --diff
 // subcommand combines its output with the working tree's own content
 // to compute the violations that are new.
 package gitdiff
@@ -48,6 +51,15 @@ var errNoCommonAncestor = errors.New("no common ancestor")
 // keyed by the same strings given in files; a file that did not yet
 // exist at the merge-base is omitted rather than treated as an error,
 // since it can't have had any violations at that point.
+//
+// A blob that is missing from the object store, as in a blobless clone,
+// is fetched from the remote. go-git tries first. For an ssh remote it
+// uses the SSH agent or a default key file without a passphrase. For an
+// https remote on github.com it uses GITHUB_TOKEN or
+// OUTREACH_GITHUB_TOKEN. If go-git cannot fetch the blob, git reads it
+// with the credentials of the clone. A tree that is missing, or a blob
+// that neither go-git nor git can fetch, gives ErrMissingObject. A
+// shallow clone gives ErrShallowClone.
 func MergeBaseFiles(ctx context.Context, dir, base string, files []string) (map[string]string, error) {
 	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
