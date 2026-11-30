@@ -210,6 +210,10 @@ func TestLintCodeowners_TrustWorkspace(t *testing.T) {
 		repo := newCodeownersRepo(t, "* @org/team\n", "main.go")
 		git, err := exec.LookPath("git")
 		assert.NilError(t, err)
+		// git reports the repository root with symlinks resolved (/private/var on macOS), so compare
+		// with the resolved path.
+		resolvedRepo, err := filepath.EvalSymlinks(repo)
+		assert.NilError(t, err)
 
 		// A git wrapper that logs its arguments, one command per line.
 		bin := t.TempDir()
@@ -227,7 +231,7 @@ func TestLintCodeowners_TrustWorkspace(t *testing.T) {
 		commands := strings.Split(strings.TrimSpace(string(logged)), "\n")
 		assert.Equal(t, commands[0], "-c safe.directory=* rev-parse --show-toplevel")
 		for _, command := range commands[1:] {
-			assert.Assert(t, strings.HasPrefix(command, "-c safe.directory="+repo+" "), command)
+			assert.Assert(t, strings.HasPrefix(command, "-c safe.directory="+resolvedRepo+" "), command)
 		}
 		assert.Assert(t, len(commands) >= 4, "%q", commands)
 	})
