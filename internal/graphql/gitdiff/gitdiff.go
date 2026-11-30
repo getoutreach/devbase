@@ -53,13 +53,9 @@ var errNoCommonAncestor = errors.New("no common ancestor")
 // since it can't have had any violations at that point.
 //
 // A blob that is missing from the object store, as in a blobless clone,
-// is fetched from the remote. go-git tries first. For an ssh remote it
-// uses the SSH agent or a default key file without a passphrase. For an
-// https remote on github.com it uses GITHUB_TOKEN or
-// OUTREACH_GITHUB_TOKEN. If go-git cannot fetch the blob, git reads it
-// with the credentials of the clone. A tree that is missing, or a blob
-// that neither go-git nor git can fetch, gives ErrMissingObject. A
-// shallow clone gives ErrShallowClone.
+// is fetched from the remote: go-git tries first, then git with the
+// credentials of the clone. See ErrMissingObject and ErrShallowClone for
+// the errors.
 func MergeBaseFiles(ctx context.Context, dir, base string, files []string) (map[string]string, error) {
 	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
@@ -144,7 +140,7 @@ func repoRoot(repo *git.Repository) (string, error) {
 // readFiles reads each of files (given relative to dir) from
 // mergeBase's tree, returning a map keyed by the original file string.
 // A blob that is missing from the object store is fetched (see
-// blobFetcher). remote is the remote that go-git fetches from, or nil.
+// blobFetcher).
 func readFiles(
 	ctx context.Context, mergeBase *object.Commit, root, dir string, remote *goGitRemote, files []string,
 ) (map[string]string, error) {
@@ -189,7 +185,7 @@ func readFiles(
 		}
 
 		// A path with no tree entry, or one that is not a file (a directory or a submodule), is
-		// treated as new. A subtree that is missing from the object store is not a missing path.
+		// treated as new. A subtree that is missing from the object store is an error, not a new path.
 		entry, err := findEntry(tree, filepath.ToSlash(relPath))
 		if errors.Is(err, plumbing.ErrObjectNotFound) {
 			return nil, fmt.Errorf("read %s at merge-base: %w", file, ErrMissingObject)
@@ -230,7 +226,7 @@ func findEntry(tree *object.Tree, path string) (*object.TreeEntry, error) {
 	return nil, err
 }
 
-// readBlob returns the content of the file of entry. A blob that is not in the local object store
+// readBlob returns the content of the file that entry names. A blob that is not in the local object store
 // is read with fetcher. Tree.File would report that case as a missing file, so the entry is read
 // with TreeEntryFile, which reports plumbing.ErrObjectNotFound.
 func readBlob(ctx context.Context, tree *object.Tree, entry *object.TreeEntry, fetcher *blobFetcher) (string, error) {

@@ -260,7 +260,6 @@ func TestMergeBaseFilesBloblessClone(t *testing.T) {
 	clone := newPartialClone(t, root, "blob:none")
 
 	// Without the fetch on demand, the blob is not in the clone.
-	// rev-list prints a missing object as "?<hash>" and does not fetch it.
 	objects, err := gitOutput(t, clone, "rev-list", "--objects", "--missing=print", "HEAD")
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(objects, "?"+blobHash("type Foo { a: String }\n")), "the blob is already in the clone")
@@ -366,9 +365,7 @@ func TestBlobViaGitFetchesFromTheRemote(t *testing.T) {
 
 // TestBlobViaGoGitFetchesFromTheRemote fetches a blob that is missing from the repository under
 // test with go-git, from the real remote URL of the checkout and with the authentication
-// candidates of authCandidates. In CircleCI, go-git may not reach the checkout key, because it
-// reads no IdentityFile from the ssh configuration. A failure there is information about the
-// go-git fetch, not a bug of MergeBaseFiles: the git fallback still reads the blob.
+// candidates of authCandidates.
 func TestBlobViaGoGitFetchesFromTheRemote(t *testing.T) {
 	missing := missingBlobOfCheckout(t)
 

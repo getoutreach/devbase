@@ -92,7 +92,7 @@ func originGoGitRemote(repo *git.Repository) *goGitRemote {
 
 // authCandidates returns the ways to authenticate with ep, in the order to try them. For ssh, they
 // are the SSH agent and then the default key files without a passphrase. For https to GitHub, it is
-// the GitHub token from the environment if there is one. Otherwise it is no authentication.
+// the GitHub token from the environment if there is one. Other remotes get no authentication.
 func authCandidates(ep *transport.Endpoint) []authCandidate {
 	if ep.Protocol == protocolSSH {
 		return sshAuthCandidates(ep)
@@ -102,7 +102,6 @@ func authCandidates(ep *transport.Endpoint) []authCandidate {
 	if token == "" {
 		token = os.Getenv("OUTREACH_GITHUB_TOKEN")
 	}
-	// The token is only sent to GitHub, and never in clear text.
 	if token != "" && ep.Protocol == protocolHTTPS && ep.Host == githubHost {
 		return []authCandidate{{kind: "token", auth: &githttp.BasicAuth{Username: "x-access-token", Password: token}}}
 	}
@@ -138,8 +137,8 @@ func sshAuthCandidates(ep *transport.Endpoint) []authCandidate {
 	return candidates
 }
 
-// fetch fetches the blob with the given hash from the remote with go-git, and tries each candidate
-// of authCandidates until one fetch succeeds. All of the tries share blobFetchTimeout.
+// fetch returns the content of the blob with the given hash, fetched with go-git. It tries each
+// candidate until one succeeds, and all tries share one blobFetchTimeout.
 func (r *goGitRemote) fetch(ctx context.Context, hash plumbing.Hash) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, blobFetchTimeout)
 	defer cancel()
@@ -168,8 +167,7 @@ func fetchBlob(ctx context.Context, remoteURL string, hash plumbing.Hash, candid
 // fetchBlobWith fetches the blob with the given hash from remoteURL into a temporary in-memory
 // repository, and returns its content. The blob cannot be fetched into the partial clone: go-git
 // tells the server that the clone already has it, so the server does not send it. The in-memory
-// repository stores an object under the hash of its content, so a blob that it returns for hash has
-// that hash.
+// repository keys objects by the hash of their content, so a blob returned for hash has that hash.
 func fetchBlobWith(ctx context.Context, remoteURL string, hash plumbing.Hash, auth transport.AuthMethod) (string, error) {
 	repo, err := git.Init(memory.NewStorage(), nil)
 	if err != nil {

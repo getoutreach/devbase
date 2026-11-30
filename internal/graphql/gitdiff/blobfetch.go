@@ -16,8 +16,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 )
 
-// blobFetchTimeout limits how long the go-git fetch, and separately the git fallback, may each take
-// to fetch one missing blob, so that a stalled connection cannot hang a CI job.
+// blobFetchTimeout limits the go-git fetch and, separately, the git fallback for one missing blob,
+// so a stalled connection cannot hang a CI job.
 const blobFetchTimeout = 2 * time.Minute
 
 // gitWaitDelay limits how long a read with git waits for the output to close after git was killed.
@@ -27,15 +27,16 @@ const gitWaitDelay = 2 * time.Second
 // blobFetcher fetches blobs that are missing from the repository at root, as in a partial clone.
 type blobFetcher struct {
 	root string
-	// remote is the remote that go-git fetches from. It is nil when go-git is not used.
+	// remote is nil when go-git is not used.
 	remote *goGitRemote
-	// goGitFailed makes the next blobs skip go-git, which would most likely fail again.
+	// goGitFailed makes the next blobs skip go-git, because the cause of a failure, such as
+	// authentication, applies to them too.
 	goGitFailed bool
 }
 
 // fetch returns the content of the blob with the given hash. It tries go-git first, and git if
-// go-git fails. The go-git error is discarded, because it can contain the remote URL with its
-// credentials. A canceled run returns the cancellation, because it is not a missing object.
+// go-git fails. The go-git error is discarded (see errGoGitFetch). A canceled run returns the
+// cancellation, because it is not a missing object.
 func (f *blobFetcher) fetch(ctx context.Context, hash plumbing.Hash) (string, error) {
 	if f.remote != nil && !f.goGitFailed {
 		content, err := f.remote.fetch(ctx, hash)
