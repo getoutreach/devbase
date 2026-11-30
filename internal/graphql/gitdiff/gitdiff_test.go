@@ -333,7 +333,7 @@ func TestMergeBaseFilesBloblessClone(t *testing.T) {
 	clone := newPartialClone(t, root, "blob:none")
 
 	// Without the fetch on demand, the blob is not in the clone.
-	objects, err := gitOutput(t, clone, "rev-list", "--objects", "--missing=print", "HEAD")
+	objects, err := tryGitOutput(t, clone, "rev-list", "--objects", "--missing=print", "HEAD")
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(objects, "?"+blobHash("type Foo { a: String }\n")), "the blob is already in the clone")
 
@@ -357,9 +357,9 @@ func TestMergeBaseFilesTreelessClone(t *testing.T) {
 	assert.Equal(t, len(content), 0)
 }
 
-// gitOutput runs git in dir and returns its trimmed standard output. Unlike runGit, it uses the git
-// configuration of the user and the system. The error of a failed command includes its standard error.
-func gitOutput(t *testing.T, dir string, args ...string) (string, error) {
+// tryGitOutput runs git in dir and returns its trimmed standard output. Unlike gitOutput, it returns
+// the error of a failed command, which includes its standard error, and does not fail the test.
+func tryGitOutput(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
 
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -405,13 +405,13 @@ func remoteKind(url string) string {
 func missingBlobOfCheckout(t *testing.T) plumbing.Hash {
 	t.Helper()
 
-	filter, err := gitOutput(t, ".", "config", "--get", "remote.origin.partialclonefilter")
+	filter, err := tryGitOutput(t, ".", "config", "--get", "remote.origin.partialclonefilter")
 	if filter != "blob:none" {
 		skipOrFailInCI(t, "the repository is not a blobless clone: filter %q, error: %v", filter, err)
 	}
 
 	// rev-list prints a missing object as "?<hash>" and does not fetch it.
-	objects, err := gitOutput(t, ".", "rev-list", "--objects", "--missing=print", "--max-count=20", "HEAD")
+	objects, err := tryGitOutput(t, ".", "rev-list", "--objects", "--missing=print", "--max-count=20", "HEAD")
 	assert.NilError(t, err)
 
 	for line := range strings.SplitSeq(objects, "\n") {
@@ -431,7 +431,7 @@ func TestBlobViaGitFetchesFromTheRemote(t *testing.T) {
 	missing := missingBlobOfCheckout(t)
 
 	content, err := blobViaGit(t.Context(), ".", missing)
-	url, _ := gitOutput(t, ".", "config", "--get", "remote.origin.url")
+	url, _ := tryGitOutput(t, ".", "config", "--get", "remote.origin.url")
 	assert.NilError(t, err, "git could not fetch the blob from a remote that uses %s", remoteKind(url))
 	assert.Equal(t, blobHash(content), missing.String())
 }
@@ -486,7 +486,7 @@ func TestMergeBaseFilesShallowCloneLinkedWorktree(t *testing.T) {
 }
 
 // TestMergeBaseOrParentFilesBloblessClone checks that a file whose blob is missing in a blobless
-// clone is left out, as if it did not exist in the compared commit.
+// clone is fetched, so that it can be compared with the working tree.
 func TestMergeBaseOrParentFilesBloblessClone(t *testing.T) {
 	// The source has two commits on main, and the second commit changes .github/CODEOWNERS.
 	src := t.TempDir()
@@ -509,9 +509,9 @@ func TestMergeBaseOrParentFilesBloblessClone(t *testing.T) {
 	assert.NilError(t, os.MkdirAll(filepath.Join(clone, ".github"), 0o755))
 	assert.NilError(t, os.WriteFile(filepath.Join(clone, ".github", "CODEOWNERS"), []byte("* @alice\n"), 0o600))
 
-	content, firstParent, err := MergeBaseOrParentFiles(clone, "main", []string{".github/CODEOWNERS"})
+	content, firstParent, err := MergeBaseOrParentFiles(t.Context(), clone, "main", []string{".github/CODEOWNERS"})
 
 	assert.NilError(t, err)
 	assert.Equal(t, firstParent, true)
-	assert.DeepEqual(t, content, map[string]string{})
+	assert.DeepEqual(t, content, map[string]string{".github/CODEOWNERS": "* @bob\n"})
 }

@@ -51,7 +51,7 @@ func newHTTPRemote(t *testing.T, source string, allowAnySHA1 bool, wrap func(htt
 		runGit(t, bare, "config", "uploadpack.allowAnySHA1InWant", "true")
 	}
 
-	execPath, err := gitOutput(t, ".", "--exec-path")
+	execPath, err := tryGitOutput(t, ".", "--exec-path")
 	assert.NilError(t, err)
 	backend := filepath.Join(execPath, "git-http-backend")
 	if _, err := os.Stat(backend); err != nil {
@@ -91,7 +91,7 @@ func cloneBlobless(t *testing.T, url, branch string) string {
 func blobIsMissing(t *testing.T, clone, content string) bool {
 	t.Helper()
 
-	objects, err := gitOutput(t, clone, "rev-list", "--objects", "--missing=print", "HEAD")
+	objects, err := tryGitOutput(t, clone, "rev-list", "--objects", "--missing=print", "HEAD")
 	assert.NilError(t, err)
 
 	return strings.Contains(objects, "?"+blobHash(content))
