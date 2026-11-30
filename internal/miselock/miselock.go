@@ -210,9 +210,6 @@ func checksumOptional(backend string) bool {
 		// The aqua registry downloads the AWS CLI from awscli.amazonaws.com,
 		// which publishes PGP signatures but no checksums.
 		"aqua:aws/aws-cli",
-		// The aqua registry downloads bats from GitHub's source archive
-		// tarball, which has no published checksum.
-		"aqua:bats-core/bats-core",
 		// This fork's releases have neither a checksums file nor GitHub
 		// release asset digests.
 		"github:getoutreach/kubecfg":
