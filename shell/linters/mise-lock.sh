@@ -1,35 +1,36 @@
 #!/usr/bin/env bash
-# Ensures devbase's mise lockfiles lock exactly the tool versions their
-# configs request, with a url and checksum per platform. That covers the
-# env lockfiles devbase ships (mise.<env>.lock) and its own mise.lock. See
-# `devbase lint mise-lock`. Only devbase has the env configs in its
-# repository root, so this does nothing in other repositories.
+# Ensures mise lockfiles lock exactly the tool versions their configs
+# request, with a url and checksum per platform. That covers the
+# repository's mise.lock and, in devbase, the env lockfiles it ships
+# (mise.<env>.lock). See `devbase lint mise-lock`.
 
 # Why: Used by the script that calls us
 # shellcheck disable=SC2034
 extensions=(toml lock)
 
-# mise_lock_env_configs lists the mise env configs devbase ships. They
-# mark the devbase repository.
+# mise_lock_env_configs lists the mise env configs devbase ships.
 mise_lock_env_configs=(mise.devbase.toml mise.e2e.toml)
 
 linter() {
   local config
-  local found=()
+  local configs=()
 
   for config in "${mise_lock_env_configs[@]}"; do
     if [[ -f $config ]]; then
-      found+=("$config")
+      configs+=("$config")
     fi
   done
 
-  # Skip before running the devbase CLI, which repositories other than
-  # devbase would have to download.
-  if [[ ${#found[@]} -eq 0 ]]; then
+  # Some repositories have a mise.toml but no mise.lock yet.
+  if [[ -f mise.lock ]]; then
+    configs+=(mise.toml)
+  fi
+
+  if [[ ${#configs[@]} -eq 0 ]]; then
     return 0
   fi
 
-  run_command "mise-lock" "$DIR/cli.sh" lint mise-lock "${found[@]}" mise.toml || return 1
+  run_command "mise-lock" "$DIR/cli.sh" lint mise-lock "${configs[@]}" || return 1
 }
 
 formatter() {

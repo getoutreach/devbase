@@ -243,6 +243,20 @@ url = "https://example.com/aws-darwin"
 			want: nil,
 		},
 		{
+			name: "bats may have a checksum on only some platforms",
+			lock: `
+[[tools.bats]]
+version = "1.14.0"
+backend = "aqua:bats-core/bats-core"
+[tools.bats."platforms.linux-x64"]
+checksum = "blake3:aa"
+url = "https://example.com/bats.tar.gz"
+[tools.bats."platforms.macos-arm64"]
+url = "https://example.com/bats.tar.gz"
+`,
+			want: nil,
+		},
+		{
 			name: "an allow-listed backend still needs a url on every platform",
 			lock: `
 [[tools.aws-cli]]
