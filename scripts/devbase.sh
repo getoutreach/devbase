@@ -14,7 +14,7 @@ gojqVersion="v0.12.18"
 # left behind at the destination.
 download() {
   local url="$1" dest="$2"
-  local attempt maxAttempts=3
+  local attempt maxAttempts=5
   local tmp="$dest.$$.tmp"
 
   for ((attempt = 1; attempt <= maxAttempts; attempt++)); do
