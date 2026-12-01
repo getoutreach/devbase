@@ -6,82 +6,51 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 libDir="$DIR/../.bootstrap"
 lockfile="$DIR/../stencil.lock"
 serviceYaml="$DIR/../service.yaml"
-gojqVersion="v0.12.18"
 
-# gojq returns the path to a JIT-downloaded gojq binary.
-gojq() {
-  set -uo pipefail
-
-  local gjDir
-  gjDir="${XDG_CACHE_HOME:-$HOME/.cache}/devbase/gojq"
-  local gojq="$gjDir/gojq-${gojqVersion}"
-  if [[ ! -x $gojq ]]; then
-    local platform arch
-    mkdir -p "$gjDir"
-    platform="$(uname -s | awk '{print tolower($0)}')"
-    arch="$(uname -m)"
-    case $arch in
-    x86_64)
-      arch=amd64
-      ;;
-    aarch64)
-      arch=arm64
-      ;;
-    esac
-    local basename="gojq_${gojqVersion}_${platform}_${arch}"
-    local ext
-    if [[ $platform == linux ]]; then
-      ext="tar.gz"
-    else
-      ext="zip"
-    fi
-    local archive="$basename.$ext"
-
-    local gojqURL="https://github.com/itchyny/gojq/releases/download/$gojqVersion/$archive"
-    local archivePath="$gjDir/$archive"
-    if [[ ! -e $archivePath ]]; then
-      if command -v busybox >/dev/null; then
-        busybox wget --quiet --output-document "$archivePath" "$gojqURL"
-      elif command -v wget >/dev/null; then
-        wget --quiet --output-document "$archivePath" "$gojqURL"
-      elif command -v curl >/dev/null; then
-        curl --fail --location --silent --output "$archivePath" "$gojqURL"
-      else
-        echo "No download tool found (looked for busybox, wget, curl)" >&2
-        exit 1
-      fi
-    fi
-
-    if [[ ! -e $archivePath ]]; then
-      echo "Failed to download gojq ($gojqURL)" >&2
-      exit 1
-    fi
-
-    if [[ $ext == "zip" ]]; then
-      # Explanation of flags:
-      # quiet, junk paths/dont make directories, extract to directory
-      unzip -q -j -d "$gjDir" "$archivePath" "$basename/gojq"
-    else
-      tar --strip-components=1 --directory="$gjDir" --extract --file="$archivePath" "$basename/gojq"
-    fi
-    mv "$gjDir"/gojq "$gojq"
-  fi
-
-  echo "$gojq"
-
-  set +uo pipefail
+# lock_devbase_version prints the version of the devbase module from a
+# stencil.lock file. The file is generated, so every module is a
+# "- name:" line followed by "url:" and "version:" lines.
+lock_devbase_version() {
+  awk '
+    /^[[:space:]]*-[[:space:]]+name:/ {
+      isDevbase = ($0 ~ /name:[[:space:]]*github\.com\/getoutreach\/devbase[[:space:]]*$/)
+    }
+    isDevbase && /^[[:space:]]+version:/ {
+      sub(/^[[:space:]]+version:[[:space:]]*/, "")
+      sub(/[[:space:]]+$/, "")
+      print
+      exit
+    }
+  ' "$1"
 }
 
-# get_field_from_yaml reads a field from a yaml file via a JIT-downloaded gojq.
-get_field_from_yaml() {
-  local field="$1"
-  local file="$2"
-
-  "$(gojq)" --yaml-input -r "$field" <"$file"
+# devbase_replacement prints the path that service.yaml replaces the devbase
+# module with, from the top-level "replacements:" map.
+devbase_replacement() {
+  awk -v q="'" '
+    /^replacements:/ { inReplacements = 1; next }
+    /^[^[:space:]#]/ { inReplacements = 0 }
+    inReplacements {
+      line = $0
+      gsub(/"/, "", line)
+      gsub(q, "", line)
+      if (line ~ /^[[:space:]]+github\.com\/getoutreach\/devbase:/) {
+        sub(/^[^:]*:[[:space:]]*/, "", line)
+        sub(/[[:space:]]+#.*$/, "", line)
+        sub(/[[:space:]]+$/, "", line)
+        print line
+        exit
+      }
+    }
+  ' "$1"
 }
 
 # Use the version of devbase from stencil
-version=$(get_field_from_yaml '.modules[] | select(.name == "github.com/getoutreach/devbase") | .version' "$lockfile")
+version=$(lock_devbase_version "$lockfile")
+if [[ -z $version ]]; then
+  echo "Could not find the version of github.com/getoutreach/devbase in $lockfile" >&2
+  exit 1
+fi
 existingVersion=$(cat "$libDir/.version" 2>/dev/null || true)
 
 if [[ ! -e $libDir ]] || [[ $existingVersion != "$version" ]] || [[ ! -e "$libDir/.version" ]]; then
@@ -91,7 +60,7 @@ if [[ ! -e $libDir ]] || [[ $existingVersion != "$version" ]] || [[ ! -e "$libDi
     # If we're using a local version, we should use ln
     # to map the local devbase into the bootstrap dir
 
-    path=$(get_field_from_yaml '.replacements["github.com/getoutreach/devbase"]' "$serviceYaml")
+    path=$(devbase_replacement "$serviceYaml")
     absolute_path=$(realpath "$path")
 
     ln -sf "$absolute_path" "$libDir"
