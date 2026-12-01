@@ -27,7 +27,7 @@ parameters:
       When true, the CI machine bootstrap installs only the slim E2E
       mise toolset pinned in mise.e2e.toml (currently kubectl, kubecfg,
       and a small set of bootstrap tools) and skips asdf
-      entirely. Also restores the v1-e2e-daily-cache populated by
+      entirely. Also restores the gen2-e2e-daily-cache populated by
       save_e2e_cache. When false, the broader mise.devbase.toml
       toolset is installed. Used by E2E jobs.
     type: boolean
@@ -37,6 +37,12 @@ parameters:
     type: enum
     enum: [blobless, full]
     default: blobless
+  cache_platform:
+    description: >-
+      Platform part of the cache keys. Caches are shared by every machine of
+      a platform, whatever its CPU model or resource class.
+    type: string
+    default: linux-amd64
 steps:
   - when:
       condition: << parameters.setup_remote_docker >>
@@ -47,13 +53,13 @@ steps:
       steps:
         - restore_cache:
             keys:
-              - v1-daily-cache-{{ arch }}-
+              - gen2-daily-cache-<< parameters.cache_platform >>-
   - when:
       condition: << parameters.install_e2e_tools >>
       steps:
         - restore_cache:
             keys:
-              - v1-e2e-daily-cache-{{ arch }}-
+              - gen2-e2e-daily-cache-<< parameters.cache_platform >>-
   # Adds a github org scoped SSH key to the project added by Wheatley
   - add_ssh_keys
   - when:
