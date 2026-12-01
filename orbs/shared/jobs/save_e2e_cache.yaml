@@ -52,7 +52,7 @@ steps:
       steps:
         - restore_cache:
             keys:
-              - v1-toggle-e2e-daily-cache-{{ arch }}-{{ .Revision }}
+              - gen2-toggle-e2e-daily-cache-linux-amd64-{{ .Revision }}
         - run:
             name: Check cache flag
             command: |
@@ -72,13 +72,13 @@ steps:
             command: make build
         # E2E cache with mise tool installs and Go caches for machine-executor jobs
         - save_cache:
-            key: v1-e2e-daily-cache-{{ arch }}-{{ epoch }}
+            key: gen2-e2e-daily-cache-linux-amd64-{{ epoch }}
             paths:
               - "~/.local/share/mise"
               - "~/.cache/go-build"
               - "~/go/pkg/mod"
         - save_cache:
-            key: v1-toggle-e2e-daily-cache-{{ arch }}-{{ .Revision }}
+            key: gen2-toggle-e2e-daily-cache-linux-amd64-{{ .Revision }}
             paths:
               - "~/cache-toggle-e2e"
 
