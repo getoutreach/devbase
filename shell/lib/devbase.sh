@@ -220,23 +220,26 @@ devbase_install_from_source() {
   done
 }
 
+# devbase_cli_installed_release echoes the path of the devbase release for
+# the given tag (for example, "v2.40.0") that mise has already installed.
+# It fails without installing anything when mise has no such release.
+devbase_cli_installed_release() {
+  local binary
+  binary="$(run_mise which --tool "$(devbase_mise_tool)@${1#v}" devbase 2>/dev/null)" && [[ -n $binary ]] && echo "$binary"
+}
+
 # devbase_cli_download_release installs the devbase release for the
 # given tag (for example, "v2.40.0") with mise and echoes the binary's
 # path. devbase_cli_binary calls it only when no devbase of that
 # version is installed.
 devbase_cli_download_release() {
-  local devbaseTool devbaseVersion
-  devbaseTool="$(devbase_mise_tool)"
-  devbaseVersion="${1#v}"
+  local devbaseVersion="${1#v}"
 
   # stdout is the binary's path, so send the install's output to stderr.
-  install_tool_with_mise "$devbaseTool" "$devbaseVersion" >&2
+  install_tool_with_mise "$(devbase_mise_tool)" "$devbaseVersion" >&2
 
-  local binary
-  if ! binary="$(run_mise which --tool "$devbaseTool@$devbaseVersion" devbase)" || [[ -z $binary ]]; then
+  devbase_cli_installed_release "$1" ||
     fatal "devbase $devbaseVersion was installed, but its binary was not found"
-  fi
-  echo "$binary"
 }
 
 # devbase_run runs the devbase binary at the given path with --skip-update
@@ -256,7 +259,9 @@ devbase_run() {
 
 # devbase_cli_binary echoes the path to a devbase binary for the given
 # tag. It uses the devbase that find_tool resolves if its version
-# matches exactly, and installs the release otherwise.
+# matches exactly. Otherwise it uses the release mise has already
+# installed, because find_tool can keep returning another devbase (for
+# example, one earlier on PATH), and installs the release last.
 devbase_cli_binary() {
   local version="$1"
 
@@ -273,7 +278,7 @@ devbase_cli_binary() {
     fi
   fi
 
-  devbase_cli_download_release "$version"
+  devbase_cli_installed_release "$version" || devbase_cli_download_release "$version"
 }
 
 # devbase_cli runs any devbase subcommand. It uses the release binary

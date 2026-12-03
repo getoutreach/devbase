@@ -97,6 +97,8 @@ EOF
   # shellcheck disable=SC2329 # Why: called indirectly as a stub.
   find_tool() { echo "$fake_bin_dir/devbase"; }
   # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  run_mise() { return 1; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
   devbase_cli_download_release() { echo "downloaded-instead"; }
 
   run devbase_cli_binary "v2.41.0"
@@ -104,6 +106,44 @@ EOF
   assert_output "downloaded-instead"
 
   rm -rf "$fake_bin_dir"
+}
+
+@test "devbase_cli_binary reuses the installed release when find_tool finds another version" {
+  fake_bin_dir="$(mktempdir devbase-cli-fakebin-XXXXXX)"
+  cat >"$fake_bin_dir/devbase" <<'EOF'
+#!/usr/bin/env bash
+echo "devbase version v2.41.0-rc.14"
+EOF
+  cat >"$fake_bin_dir/devbase-release" <<'EOF'
+#!/usr/bin/env bash
+echo "devbase version v2.41.0"
+EOF
+  chmod +x "$fake_bin_dir/devbase" "$fake_bin_dir/devbase-release"
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  find_tool() { echo "$fake_bin_dir/devbase"; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  run_mise() { echo "$fake_bin_dir/devbase-release"; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  devbase_cli_download_release() { fatal "must not install an already installed release"; }
+
+  run devbase_cli_binary "v2.41.0"
+  assert_success
+  assert_output "$fake_bin_dir/devbase-release"
+
+  rm -rf "$fake_bin_dir"
+}
+
+@test "devbase_cli_binary installs the release when mise has not installed it" {
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  find_tool() { return 1; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  run_mise() { return 1; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  devbase_cli_download_release() { echo "downloaded-instead"; }
+
+  run devbase_cli_binary "v2.41.0"
+  assert_success
+  assert_output "downloaded-instead"
 }
 
 # make_git_repo creates $repo with one commit at a fixed time.
