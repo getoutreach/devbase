@@ -637,12 +637,20 @@ stub_go_git() {
   assert_output "v1.2.3+dirty"
 }
 
+# touch_days_ago sets the modification time of the given path to the given
+# number of days ago. BSD date has -v, and GNU date has -d, which on BSD sets
+# the system clock, so BSD syntax goes first.
+touch_days_ago() {
+  local days="$1" path="$2"
+  touch -t "$(date -v-"${days}"d +%Y%m%d%H%M 2>/dev/null || date -d "$days days ago" +%Y%m%d%H%M)" "$path"
+}
+
 @test "devbase_prune_cached_binaries removes only entries older than the limit" {
   for name in devbase-src devbase; do
     base="$DEVBASE_CACHED_BINARY_STORAGE_PATH/$name"
     mkdir -p "$base/old" "$base/new"
     touch "$base/old/$name" "$base/new/$name"
-    touch -d '30 days ago' "$base/old" 2>/dev/null || touch -t 202001010000 "$base/old"
+    touch_days_ago 30 "$base/old"
   done
   # The cache of the latest release tag lives next to the release directories.
   touch "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/latest-release"
@@ -660,7 +668,7 @@ stub_go_git() {
 @test "devbase_prune_cached_binaries honors the age limit variable and its older name" {
   base="$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase"
   mkdir -p "$base/old"
-  touch -d '30 days ago' "$base/old" 2>/dev/null || touch -t 202001010000 "$base/old"
+  touch_days_ago 30 "$base/old"
 
   DEVBASE_BINARY_CACHE_MAX_AGE_DAYS=60 run devbase_prune_cached_binaries
   assert [ -e "$base/old" ]
