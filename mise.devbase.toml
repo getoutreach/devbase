@@ -6,7 +6,6 @@ cosign = "3.0.5"
 github-cli = "2.83.2"
 "go:github.com/go-delve/delve/cmd/dlv" = "1.27.2"
 "go:github.com/mattn/goveralls" = "0.0.11"
-## Sync with templates/scripts/devbase.sh.tpl
 gojq = "0.12.18"
 goreleaser = "1.20.0"
 gotestsum = "1.13.0"
