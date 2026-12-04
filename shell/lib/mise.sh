@@ -124,15 +124,19 @@ install_mise() {
   run_mise settings set ruby.compile true
 }
 
-# Fetch a URL via either curl or wget, with retries, with the response body going to stdout.
+# Fetch a URL via either curl or wget, with retries, with the response body going to stdout,
+# or to the file given as the second argument. Each retry starts that file over, so a
+# failed attempt never leaves a partial download in front of the next one.
 http_fetch() {
   local url="$1"
+  local output="${2:--}"
+
   if command_exists curl; then
-    retry 5 5 curl --fail --silent --show-error --location "$url"
+    retry 5 5 curl --fail --silent --show-error --location --output "$output" "$url"
   elif command_exists wget; then
     # Using short flags because of busybox compatibility.
-    # -q: --quiet; -O -: --output-document - (stdout)
-    retry 5 5 wget -q -O - "$url"
+    # -q: --quiet; -O: --output-document
+    retry 5 5 wget -q -O "$output" "$url"
   else
     error "Could not fetch URL '$url', missing either curl or wget"
     return 1

@@ -259,24 +259,119 @@ EOF
   assert_equal "$(cat "$calls")" $'--skip-update --version auth=unset\n--skip-update yq auth=unset'
 }
 
-@test "devbase_cli_download_release fails when the installed binary is not found" {
-  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
-  install_tool_with_mise() { :; }
-  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
-  run_mise() { return 1; }
+# stub_release_download stubs the platform ($1 is "uname -s", $2 is "uname -m")
+# and http_fetch. It serves a release archive holding a fake devbase and the
+# release's checksums.txt, and records the requested URLs in
+# $BATS_TEST_TMPDIR/urls. Set CHECKSUM_OVERRIDE to serve a wrong checksum.
+stub_release_download() {
+  local archiveDir="$BATS_TEST_TMPDIR/archive"
+  mkdir -p "$archiveDir"
+  printf '#!/usr/bin/env bash\necho fake devbase\n' >"$archiveDir/devbase"
+  chmod +x "$archiveDir/devbase"
+  tar --directory="$archiveDir" --create --gzip --file="$BATS_TEST_TMPDIR/release.tar.gz" devbase
 
-  run devbase_cli_download_release "v2.41.0"
-  assert_failure
-  assert_output --partial "devbase 2.41.0 was installed, but its binary was not found"
+  UNAME_S="$1"
+  UNAME_M="$2"
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  uname() { if [[ $1 == -s ]]; then echo "$UNAME_S"; else echo "$UNAME_M"; fi; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  http_fetch() {
+    echo "$1" >>"$BATS_TEST_TMPDIR/urls"
+    if [[ $1 == */checksums.txt ]]; then
+      local sum="${CHECKSUM_OVERRIDE:-$(sha256sum "$BATS_TEST_TMPDIR/release.tar.gz" | awk '{ print $1 }')}"
+      printf '%s  devbase_2.41.0_linux_amd64.tar.gz\n%s  devbase_2.41.0_darwin_arm64.tar.gz\n' "$sum" "$sum" >"$2"
+    else
+      cp "$BATS_TEST_TMPDIR/release.tar.gz" "$2"
+    fi
+  }
 }
 
-@test "devbase_cli_download_release echoes the binary path from mise" {
-  install_tool_with_mise() { :; }
-  run_mise() { echo "/fake/mise/devbase"; }
+@test "devbase_cli_download_release installs the release at the shared cache path" {
+  stub_release_download Linux x86_64
 
   run devbase_cli_download_release "v2.41.0"
   assert_success
-  assert_output "/fake/mise/devbase"
+  assert_output "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/v2.41.0/devbase"
+  assert [ -x "$output" ]
+  assert_equal "$(cat "$BATS_TEST_TMPDIR/urls")" \
+    $'https://github.com/getoutreach/devbase/releases/download/v2.41.0/checksums.txt\nhttps://github.com/getoutreach/devbase/releases/download/v2.41.0/devbase_2.41.0_linux_amd64.tar.gz'
+  assert [ "$(find "$(dirname "$output")" -name 'tmp.*' | wc -l)" -eq 0 ]
+}
+
+@test "devbase_cli_download_release uses the darwin arm64 release on an Apple silicon Mac" {
+  stub_release_download Darwin arm64
+
+  run devbase_cli_download_release "v2.41.0"
+  assert_success
+  assert_equal "$(tail -n1 "$BATS_TEST_TMPDIR/urls")" \
+    "https://github.com/getoutreach/devbase/releases/download/v2.41.0/devbase_2.41.0_darwin_arm64.tar.gz"
+}
+
+@test "devbase_cli_download_release fails on a platform without a release" {
+  stub_release_download Darwin x86_64
+
+  run devbase_cli_download_release "v2.41.0"
+  assert_failure
+  assert_output --partial "devbase has no release for darwin/x86_64"
+}
+
+@test "devbase_cli_download_release leaves nothing in the cache when the download fails" {
+  stub_release_download Linux x86_64
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  http_fetch() { return 1; }
+
+  run devbase_cli_download_release "v2.41.0"
+  assert_failure
+  assert_output --partial "failed to download devbase v2.41.0"
+  assert [ ! -e "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/v2.41.0/devbase" ]
+  assert [ "$(find "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/v2.41.0" -name 'tmp.*' | wc -l)" -eq 0 ]
+}
+
+@test "devbase_cli_download_release rejects an archive that does not match checksums.txt" {
+  stub_release_download Linux x86_64
+  CHECKSUM_OVERRIDE="$(printf '0%.0s' {1..64})"
+
+  run devbase_cli_download_release "v2.41.0"
+  assert_failure
+  assert_output --partial "the checksum of devbase_2.41.0_linux_amd64.tar.gz does not match checksums.txt"
+  assert [ ! -e "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/v2.41.0/devbase" ]
+}
+
+@test "devbase_checksum_matches falls back to shasum without sha256sum" {
+  printf 'archive' >"$BATS_TEST_TMPDIR/a.tar.gz"
+  printf 'abc123  a.tar.gz\n' >"$BATS_TEST_TMPDIR/checksums.txt"
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  command_exists() { [[ $1 != sha256sum ]]; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  shasum() { echo "abc123  $3"; }
+
+  run devbase_checksum_matches "$BATS_TEST_TMPDIR/a.tar.gz" "$BATS_TEST_TMPDIR/checksums.txt"
+  assert_success
+}
+
+@test "devbase_cli_download_release rejects an archive that is not a tar file" {
+  stub_release_download Linux x86_64
+  echo "<html>proxy error</html>" >"$BATS_TEST_TMPDIR/release.tar.gz"
+
+  run devbase_cli_download_release "v2.41.0"
+  assert_failure
+  assert_output --partial "failed to extract devbase v2.41.0"
+  assert [ ! -e "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/v2.41.0/devbase" ]
+}
+
+@test "devbase_cli_binary uses a cached release without downloading" {
+  cached="$(cached_binary_path devbase v2.41.0)"
+  mkdir -p "$(dirname "$cached")"
+  printf '#!/usr/bin/env bash\n' >"$cached"
+  chmod +x "$cached"
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  find_tool() { fail "find_tool should not run"; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  devbase_cli_download_release() { fail "download should not run"; }
+
+  run devbase_cli_binary "v2.41.0"
+  assert_success
+  assert_output "$cached"
 }
 
 @test "devbase_install_from_source fails without go" {
@@ -542,14 +637,35 @@ stub_go_git() {
   assert_output "v1.2.3+dirty"
 }
 
-@test "devbase_prune_source_binaries removes only entries older than the limit" {
-  base="$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase-src"
-  mkdir -p "$base/old" "$base/new"
-  touch "$base/old/devbase-src" "$base/new/devbase-src"
+@test "devbase_prune_cached_binaries removes only entries older than the limit" {
+  for name in devbase-src devbase; do
+    base="$DEVBASE_CACHED_BINARY_STORAGE_PATH/$name"
+    mkdir -p "$base/old" "$base/new"
+    touch "$base/old/$name" "$base/new/$name"
+    touch -d '30 days ago' "$base/old" 2>/dev/null || touch -t 202001010000 "$base/old"
+  done
+  # The cache of the latest release tag lives next to the release directories.
+  touch "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/latest-release"
+
+  run devbase_prune_cached_binaries
+  assert_success
+  for name in devbase-src devbase; do
+    base="$DEVBASE_CACHED_BINARY_STORAGE_PATH/$name"
+    assert [ ! -e "$base/old" ]
+    assert [ -e "$base/new/$name" ]
+  done
+  assert [ -e "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/latest-release" ]
+}
+
+@test "devbase_prune_cached_binaries honors the age limit variable and its older name" {
+  base="$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase"
+  mkdir -p "$base/old"
   touch -d '30 days ago' "$base/old" 2>/dev/null || touch -t 202001010000 "$base/old"
 
-  run devbase_prune_source_binaries
-  assert_success
+  DEVBASE_BINARY_CACHE_MAX_AGE_DAYS=60 run devbase_prune_cached_binaries
+  assert [ -e "$base/old" ]
+  DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS=60 run devbase_prune_cached_binaries
+  assert [ -e "$base/old" ]
+  DEVBASE_BINARY_CACHE_MAX_AGE_DAYS=7 DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS=60 run devbase_prune_cached_binaries
   assert [ ! -e "$base/old" ]
-  assert [ -e "$base/new/devbase-src" ]
 }
