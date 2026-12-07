@@ -21,9 +21,6 @@ source "${LIB_DIR}/metrics.sh"
 # shellcheck source=../../lib/docker/authn/ghcr.sh
 source "${LIB_DIR}/docker/authn/ghcr.sh"
 
-# shellcheck source=../../lib/ruby.sh
-source "${LIB_DIR}/ruby.sh"
-
 # Can't use app token for GitHub Packages
 GITHUB_PACKAGES_TOKEN="$(github_pat_from_ci)"
 
@@ -39,8 +36,33 @@ ORG=getoutreach
 # Setup Ruby Authentication if bundle exists.
 if asdf_shim_activated bundle --version; then
   info_sub "💎 Ruby"
-  ruby_github_packages_auth "$ORG" "$GITHUB_USERNAME" "$GITHUB_PACKAGES_TOKEN" ||
-    warn "Ruby access to GitHub Packages is not set up"
+  # Configure bundler access. Discard the output of bundler. Newer versions of
+  # bundler can print the credentials of the source that they configure.
+  if ! bundle config "https://rubygems.pkg.github.com/$ORG" "$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN" >/dev/null 2>&1; then
+    warn "Failed to configure bundler for GitHub Packages"
+  fi
+
+  # Configure gem access
+  mkdir -p "$HOME/.gem"
+  cat >"$HOME/.gem/credentials" <<EOF
+---
+:github: Bearer $GITHUB_PACKAGES_TOKEN
+EOF
+
+  chmod 0600 "$HOME/.gem/credentials"
+
+  # Do not put the token in the source URL. RubyGems and bundler print source
+  # URLs in logs and error messages.
+  cat >"$HOME/.gemrc" <<EOF
+---
+:backtrace: false
+:bulk_threshold: 1000
+:sources:
+- https://rubygems.org/
+- https://rubygems.pkg.github.com/$ORG
+:update_sources: true
+:verbose: true
+EOF
 fi
 
 if asdf_shim_activated npm --version; then
