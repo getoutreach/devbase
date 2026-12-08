@@ -37,7 +37,8 @@ latest_release_tag() {
 # It reuses the tag it last found for latestTTLMinutes, and falls back to an
 # expired one when it cannot reach GitHub.
 resolve_latest_release_tag() {
-  if [[ -n "$(find "$latestMarker" -mmin "-$latestTTLMinutes" 2>/dev/null)" ]]; then
+  # An empty marker is a write in progress, so it never counts as fresh.
+  if [[ -s $latestMarker && -n "$(find "$latestMarker" -mmin "-$latestTTLMinutes" 2>/dev/null)" ]]; then
     cat "$latestMarker"
     return
   fi
