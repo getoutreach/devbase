@@ -336,38 +336,33 @@ url = "https://github.com/getoutreach/orc/releases/download/v1.124.1/orc_1.124.1
 url_api = "https://api.github.com/repos/getoutreach/orc/releases/assets/378057612"
 
 [[tools."github:getoutreach/stencil"]]
-version = "1.45.1"
+version = "1.47.1"
 backend = "github:getoutreach/stencil"
 
 [tools."github:getoutreach/stencil"."platforms.linux-arm64"]
-checksum = "sha256:7cb2762fe036189a440e01f442a34f918e48ebeaf44c819b2a9b78e9d5500288"
-url = "https://github.com/getoutreach/stencil/releases/download/v1.45.1/stencil_1.45.1_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/509171559"
+checksum = "sha256:9f563b92c77f9d87f816b8112e7409b36f2a64e57fccf18fbe9eda79dcd81e88"
+url = "https://github.com/getoutreach/stencil/releases/download/v1.47.1/stencil_1.47.1_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/819108377"
 
 [tools."github:getoutreach/stencil"."platforms.linux-arm64-musl"]
-checksum = "sha256:7cb2762fe036189a440e01f442a34f918e48ebeaf44c819b2a9b78e9d5500288"
-url = "https://github.com/getoutreach/stencil/releases/download/v1.45.1/stencil_1.45.1_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/509171559"
+checksum = "sha256:9f563b92c77f9d87f816b8112e7409b36f2a64e57fccf18fbe9eda79dcd81e88"
+url = "https://github.com/getoutreach/stencil/releases/download/v1.47.1/stencil_1.47.1_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/819108377"
 
 [tools."github:getoutreach/stencil"."platforms.linux-x64"]
-checksum = "sha256:5c5e23d08b58a378805722ff419c87c016e0870ef75f56879cc52b944c4384e8"
-url = "https://github.com/getoutreach/stencil/releases/download/v1.45.1/stencil_1.45.1_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/509171634"
+checksum = "sha256:e6106f23bab1c010e7e925fec7e87976b0b5fcee87adc7783dbe72081bf25437"
+url = "https://github.com/getoutreach/stencil/releases/download/v1.47.1/stencil_1.47.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/819108444"
 
 [tools."github:getoutreach/stencil"."platforms.linux-x64-musl"]
-checksum = "sha256:5c5e23d08b58a378805722ff419c87c016e0870ef75f56879cc52b944c4384e8"
-url = "https://github.com/getoutreach/stencil/releases/download/v1.45.1/stencil_1.45.1_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/509171634"
+checksum = "sha256:e6106f23bab1c010e7e925fec7e87976b0b5fcee87adc7783dbe72081bf25437"
+url = "https://github.com/getoutreach/stencil/releases/download/v1.47.1/stencil_1.47.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/819108444"
 
 [tools."github:getoutreach/stencil"."platforms.macos-arm64"]
-checksum = "sha256:a97cf9be173b74f9307180d4863221f4d910f646ab848d7ff80ac565fbb4b37d"
-url = "https://github.com/getoutreach/stencil/releases/download/v1.45.1/stencil_1.45.1_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/509171614"
-
-[tools."github:getoutreach/stencil"."platforms.macos-x64"]
-checksum = "sha256:33d1d006772cec02703ec44f6f21b526e61e857948cb970349fc57ae7e20ecad"
-url = "https://github.com/getoutreach/stencil/releases/download/v1.45.1/stencil_1.45.1_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/509171581"
+checksum = "sha256:5f6c90b8b1f2c7284e545001334b7b4cd21b5ce4a6d6020101fc9eee9a6d5266"
+url = "https://github.com/getoutreach/stencil/releases/download/v1.47.1/stencil_1.47.1_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/getoutreach/stencil/releases/assets/819108336"
 
 [[tools.go-jsonnet]]
 version = "0.19.1"
