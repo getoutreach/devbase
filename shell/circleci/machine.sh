@@ -87,6 +87,8 @@ else
     devbase_install_from_source "$HOME/.local/bin"
   fi
   export PATH="$HOME/.local/bin:$PATH"
+  # Later steps find the CLI and its shims through BASH_ENV.
+  add_local_bin_to_bash_env
 fi
 
 if [[ -e /opt/vault ]]; then

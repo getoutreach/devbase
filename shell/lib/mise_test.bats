@@ -177,3 +177,23 @@ kubectl@1.34.7"
   assert_success
   assert_equal "$(cat "$REPO_DIR/file")" "wget body"
 }
+
+@test "add_local_bin_to_bash_env adds the PATH line to BASH_ENV once" {
+  export BASH_ENV="$REPO_DIR/bash_env"
+
+  run add_local_bin_to_bash_env
+  assert_success
+  run add_local_bin_to_bash_env
+  assert_success
+
+  # shellcheck disable=SC2016 # Why: the line must keep $HOME and $PATH unexpanded.
+  assert_equal "$(cat "$BASH_ENV")" 'export PATH="$HOME/.local/bin:$PATH"'
+}
+
+@test "add_local_bin_to_bash_env does nothing when BASH_ENV is unset" {
+  unset BASH_ENV
+
+  run add_local_bin_to_bash_env
+  assert_success
+  assert_output ""
+}

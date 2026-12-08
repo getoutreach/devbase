@@ -8,6 +8,16 @@ DEVBASE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 # shellcheck source=./metrics.sh
 source "${DEVBASE_LIB_DIR}/metrics.sh"
 
+# add_local_bin_to_bash_env adds $HOME/.local/bin to PATH in BASH_ENV, so that
+# later CI steps find the binaries installed there. It adds the line once, and
+# does nothing when BASH_ENV is unset.
+add_local_bin_to_bash_env() {
+  # shellcheck disable=SC2016 # Why: $HOME and $PATH expand when BASH_ENV is sourced.
+  local line='export PATH="$HOME/.local/bin:$PATH"'
+  [[ -n ${BASH_ENV:-} ]] || return 0
+  grep -qxF "$line" "$BASH_ENV" 2>/dev/null || echo "$line" >>"$BASH_ENV"
+}
+
 # Installs `mise` if it isn't already found in PATH.
 # If running as root, install to /usr/local/bin. Otherwise, install
 # to $HOME/.local/bin.
@@ -50,12 +60,12 @@ ensure_mise_installed() {
 
     if [[ -n $BASH_ENV ]]; then
       info_sub "Adding mise to BASH_ENV: $BASH_ENV"
+      if [[ -z $is_root ]]; then
+        add_local_bin_to_bash_env
+      fi
       # shellcheck disable=SC2016
       # Why: Appending a PATH to BASH_ENV
       {
-        if [[ -z $is_root ]]; then
-          echo 'export PATH="$HOME/.local/bin:$PATH"'
-        fi
         if ! mise_manages_tool_versions; then
           echo 'export MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES=none'
         fi
