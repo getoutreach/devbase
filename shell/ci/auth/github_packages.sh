@@ -38,7 +38,7 @@ if asdf_shim_activated bundle --version; then
   info_sub "💎 Ruby"
   # Configure bundler access. Discard the output of bundler. Newer versions of
   # bundler can print the credentials of the source that they configure.
-  if ! bundle config "https://rubygems.pkg.github.com/$ORG" "$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN" >/dev/null 2>&1; then
+  if ! bundle config set --global "https://rubygems.pkg.github.com/$ORG" "$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN" >/dev/null 2>&1; then
     warn "Failed to configure bundler for GitHub Packages"
   fi
 
