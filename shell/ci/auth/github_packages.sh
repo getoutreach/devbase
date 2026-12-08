@@ -51,15 +51,16 @@ EOF
 
   chmod 0600 "$HOME/.gem/credentials"
 
-  # Do not put the token in the source URL. RubyGems and bundler print source
-  # URLs in logs and error messages.
+  # RubyGems only sends basic auth taken from the source URL, so the URL must
+  # contain the token. RubyGems redacts the password in its output. Do not run
+  # `gem sources -l` here, it prints the raw URL.
   cat >"$HOME/.gemrc" <<EOF
 ---
 :backtrace: false
 :bulk_threshold: 1000
 :sources:
 - https://rubygems.org/
-- https://rubygems.pkg.github.com/$ORG
+- https://$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN@rubygems.pkg.github.com/$ORG
 :update_sources: true
 :verbose: true
 EOF
