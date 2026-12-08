@@ -135,8 +135,8 @@ install_mise() {
 }
 
 # Fetch a URL via either curl or wget, with retries, with the response body going to stdout,
-# or to the file given as the second argument. Each retry starts that file over, so a
-# failed attempt never leaves a partial download in front of the next one.
+# or to the file given as the second argument. Each retry overwrites that file, so a failed
+# attempt does not affect the next one. After the last failed attempt, the file can be partial.
 http_fetch() {
   local url="$1"
   local output="${2:--}"

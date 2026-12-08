@@ -147,11 +147,11 @@ devbase_tree_has_external_build_inputs() {
 }
 
 # devbase_prune_cached_binaries removes cached devbase binaries, both source
-# builds and releases, that were created more than
-# DEVBASE_BINARY_CACHE_MAX_AGE_DAYS (default 14, or the value of the older name
-# DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS) days ago. It prunes by age
-# because the cache is shared by every source tree and repository on the
-# machine, so keeping only the newest entry would evict other users' entries.
+# builds and releases, that are older than DEVBASE_BINARY_CACHE_MAX_AGE_DAYS
+# days (default 14). The older name DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS still
+# works. It prunes by age because the cache is shared by every source tree and
+# repository on the machine, so keeping only the newest entry would evict other
+# users' entries.
 devbase_prune_cached_binaries() {
   find "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase-src" "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase" \
     -mindepth 1 -maxdepth 1 -type d \
