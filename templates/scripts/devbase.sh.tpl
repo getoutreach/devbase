@@ -154,7 +154,7 @@ install_release() {
 # devbase_cli echoes the path to the latest release of the devbase CLI,
 # downloading it if it is not cached. A release can be tagged before its
 # assets are uploaded, so if the download fails, it uses the most recently
-# built release in the cache instead, and keeps using that one for
+# built stable release in the cache instead, and keeps using that one for
 # latestTTLMinutes.
 devbase_cli() {
   local tag
@@ -166,8 +166,13 @@ devbase_cli() {
     return
   fi
 
-  local candidate fallback=""
+  local candidate candidateTag fallback=""
   for candidate in "$binDir"/*/devbase; do
+    candidateTag="${candidate%/devbase}"
+    candidateTag="${candidateTag##*/}"
+    # Skip prereleases, which the cache holds when other repositories pin
+    # them. This mirrors is_prerelease_version in shell/lib/version.sh.
+    [[ $candidateTag == *-* ]] && continue
     if [[ -x $candidate ]] && [[ -z $fallback || $candidate -nt $fallback ]]; then
       fallback="$candidate"
     fi
