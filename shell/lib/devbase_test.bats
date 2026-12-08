@@ -63,13 +63,6 @@ teardown() {
   assert_failure
 }
 
-@test "devbase_mise_tool uses the http backend with a version-templated release URL" {
-  run devbase_mise_tool
-  assert_success
-  assert_output --partial "http:devbase[url=https://github.com/getoutreach/devbase/releases/download/v{{ version }}/devbase_{{ version }}_"
-  refute_output --partial "checksum"
-}
-
 @test "devbase_cli_binary uses an exact version match" {
   fake_bin_dir="$(mktempdir devbase-cli-fakebin-XXXXXX)"
   cat >"$fake_bin_dir/devbase" <<'EOF'
@@ -394,6 +387,28 @@ stub_release_download() {
   assert_equal "$(cat "$BATS_TEST_TMPDIR/bin/devbase")" "built"
   assert [ -x "$BATS_TEST_TMPDIR/bin/yq" ]
   assert [ -x "$BATS_TEST_TMPDIR/bin/tomlq" ]
+}
+
+@test "devbase_install_release links the cached release and installs the yq and tomlq shims" {
+  cached="$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase/v2.41.0/devbase"
+  mkdir -p "$(dirname "$cached")"
+  echo "release" >"$cached"
+  chmod +x "$cached"
+
+  run devbase_install_release v2.41.0 "$BATS_TEST_TMPDIR/bin"
+  assert_success
+  assert_equal "$(readlink "$BATS_TEST_TMPDIR/bin/devbase")" "$cached"
+  assert [ -x "$BATS_TEST_TMPDIR/bin/yq" ]
+  assert [ -x "$BATS_TEST_TMPDIR/bin/tomlq" ]
+}
+
+@test "devbase_install_release installs nothing when the release cannot be found" {
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  devbase_cli_binary() { return 1; }
+
+  run devbase_install_release v2.41.0 "$BATS_TEST_TMPDIR/bin"
+  assert_failure
+  assert [ ! -e "$BATS_TEST_TMPDIR/bin" ]
 }
 
 @test "devbase_build_from_source fails with a message when the build fails" {

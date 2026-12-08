@@ -44,14 +44,6 @@ devbase_cli_is_tagged_version() {
   [[ $1 =~ ^v[0-9] ]]
 }
 
-# devbase_mise_tool echoes the mise tool for installing the devbase CLI,
-# without a version. Append "@<version>" without the "v" prefix. It uses
-# the http backend, which downloads the release archive directly
-# instead of making GitHub API requests.
-devbase_mise_tool() {
-  echo 'http:devbase[url=https://github.com/getoutreach/devbase/releases/download/v{{ version }}/devbase_{{ version }}_{{ os(macos="darwin") }}_{{ arch(x64="amd64") }}.tar.gz]'
-}
-
 # devbase_tree_is_dirty succeeds if the git tree at the given directory has
 # uncommitted changes. It ignores the deleted service.yaml that
 # scripts/devbase.sh leaves in non-local .bootstrap clones.
@@ -214,10 +206,30 @@ devbase_install_from_source() {
 
   mkdir -p "$binDir"
   devbase_build_from_source "$binDir/devbase" || exit 1
-  local shim
-  for shim in yq tomlq; do
-    install -m 0755 "$(devbase_tree_root)/release/$shim" "$binDir/$shim"
-  done
+  devbase_install_shims "$binDir"
+}
+
+# devbase_install_release links the devbase release for the given tag into
+# the given directory, along with the release's yq and tomlq shims. The
+# binary comes from the shared cache, so no second copy exists. A shim runs
+# the devbase next to it, so the link keeps the shims working.
+devbase_install_release() {
+  local tag="$1" binDir="$2"
+  local bin
+  bin="$(devbase_cli_binary "$tag")" || return 1
+
+  mkdir -p "$binDir"
+  ln -sf "$bin" "$binDir/devbase"
+  devbase_install_shims "$binDir"
+}
+
+# devbase_install_shims installs the yq and tomlq shims from this source
+# tree into the given directory.
+devbase_install_shims() {
+  local binDir="$1"
+  local releaseDir
+  releaseDir="$(devbase_tree_root)/release"
+  install -m 0755 "$releaseDir/yq" "$releaseDir/tomlq" "$binDir"
 }
 
 # devbase_sha256 echoes the sha256 of the given file. macOS has shasum, but has
