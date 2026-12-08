@@ -44,14 +44,6 @@ devbase_cli_is_tagged_version() {
   [[ $1 =~ ^v[0-9] ]]
 }
 
-# devbase_mise_tool echoes the mise tool for installing the devbase CLI,
-# without a version. Append "@<version>" without the "v" prefix. It uses
-# the http backend, which downloads the release archive directly
-# instead of making GitHub API requests.
-devbase_mise_tool() {
-  echo 'http:devbase[url=https://github.com/getoutreach/devbase/releases/download/v{{ version }}/devbase_{{ version }}_{{ os(macos="darwin") }}_{{ arch(x64="amd64") }}.tar.gz]'
-}
-
 # devbase_tree_is_dirty succeeds if the git tree at the given directory has
 # uncommitted changes. It ignores the deleted service.yaml that
 # scripts/devbase.sh leaves in non-local .bootstrap clones.
@@ -154,16 +146,16 @@ devbase_tree_has_external_build_inputs() {
   grep -Eq '=>[[:space:]]*(\.|/)' "$dir/go.mod" 2>/dev/null
 }
 
-# devbase_prune_source_binaries removes cached source binaries that were
-# built more than DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS (default 14) days ago.
-# It prunes by age because the cache is shared by every source tree on the
-# machine, so keeping only the newest entry would evict other trees.
-devbase_prune_source_binaries() {
-  local dir
-  dir="$(dirname "$(dirname "$(cached_binary_path devbase-src x)")")"
-  [[ -d $dir ]] || return 0
-  find "$dir" -mindepth 1 -maxdepth 1 -type d \
-    -mtime "+${DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS:-14}" -exec rm -rf {} + 2>/dev/null || true
+# devbase_prune_cached_binaries removes cached devbase binaries, both source
+# builds and releases, that are older than DEVBASE_BINARY_CACHE_MAX_AGE_DAYS
+# days (default 14). The older name DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS still
+# works. It prunes by age because the cache is shared by every source tree and
+# repository on the machine, so keeping only the newest entry would evict other
+# users' entries.
+devbase_prune_cached_binaries() {
+  find "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase-src" "$DEVBASE_CACHED_BINARY_STORAGE_PATH/devbase" \
+    -mindepth 1 -maxdepth 1 -type d \
+    -mtime "+${DEVBASE_BINARY_CACHE_MAX_AGE_DAYS:-${DEVBASE_SOURCE_CACHE_MAX_AGE_DAYS:-14}}" -exec rm -rf {} + 2>/dev/null || true
 }
 
 # devbase_cached_source_binary echoes the path to a devbase binary built
@@ -199,7 +191,7 @@ devbase_cached_source_binary() {
     fi
     chmod +x "$tmp"
     mv -f "$tmp" "$cached"
-    devbase_prune_source_binaries
+    devbase_prune_cached_binaries
   fi
   echo "$cached"
 }
@@ -214,29 +206,95 @@ devbase_install_from_source() {
 
   mkdir -p "$binDir"
   devbase_build_from_source "$binDir/devbase" || exit 1
-  local shim
-  for shim in yq tomlq; do
-    install -m 0755 "$(devbase_tree_root)/release/$shim" "$binDir/$shim"
-  done
+  devbase_install_shims "$binDir"
 }
 
-# devbase_cli_download_release installs the devbase release for the
-# given tag (for example, "v2.40.0") with mise and echoes the binary's
-# path. devbase_cli_binary calls it only when no devbase of that
-# version is installed.
-devbase_cli_download_release() {
-  local devbaseTool devbaseVersion
-  devbaseTool="$(devbase_mise_tool)"
-  devbaseVersion="${1#v}"
+# devbase_install_release links the devbase release for the given tag into
+# the given directory, along with the release's yq and tomlq shims. The
+# binary comes from the shared cache, so no second copy exists. A shim runs
+# the devbase next to it, so the link keeps the shims working.
+devbase_install_release() {
+  local tag="$1" binDir="$2"
+  local bin
+  bin="$(devbase_cli_binary "$tag")" || return 1
 
-  # stdout is the binary's path, so send the install's output to stderr.
-  install_tool_with_mise "$devbaseTool" "$devbaseVersion" >&2
+  mkdir -p "$binDir"
+  # Linking a link to itself would break it.
+  [[ $bin -ef $binDir/devbase ]] || ln -sf "$bin" "$binDir/devbase"
+  devbase_install_shims "$binDir"
+}
 
-  local binary
-  if ! binary="$(run_mise which --tool "$devbaseTool@$devbaseVersion" devbase)" || [[ -z $binary ]]; then
-    fatal "devbase $devbaseVersion was installed, but its binary was not found"
+# devbase_install_shims installs the yq and tomlq shims from this source
+# tree into the given directory.
+devbase_install_shims() {
+  local binDir="$1"
+  local releaseDir
+  releaseDir="$(devbase_tree_root)/release"
+  install -m 0755 "$releaseDir/yq" "$releaseDir/tomlq" "$binDir"
+}
+
+# devbase_sha256 echoes the sha256 of the given file. macOS has shasum, but has
+# no sha256sum unless coreutils is installed.
+devbase_sha256() {
+  if command_exists sha256sum; then
+    sha256sum "$1" | awk '{ print $1 }'
+  else
+    shasum -a 256 "$1" | awk '{ print $1 }'
   fi
-  echo "$binary"
+}
+
+# devbase_checksum_matches succeeds if the sha256 of the given file is the one
+# that the given checksums file lists for the file's name.
+devbase_checksum_matches() {
+  local file="$1" sums="$2"
+  local expected actual
+  expected="$(awk -v name="${file##*/}" '$2 == name { print $1 }' "$sums")"
+  actual="$(devbase_sha256 "$file")"
+  [[ -n $expected && $expected == "$actual" ]]
+}
+
+# devbase_cli_download_release downloads the devbase release for the
+# given tag (for example, "v2.40.0") into the binary cache and echoes the
+# binary's path. The path is the one scripts/devbase.sh uses, so the two
+# share cached releases. devbase_cli_binary calls it only when no devbase of
+# that version is cached or installed.
+devbase_cli_download_release() {
+  local tag="$1"
+  local bin os machine arch tmp archive baseURL
+  bin="$(cached_binary_path devbase "$tag")"
+
+  os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  machine="$(uname -m)"
+  case "$os/$machine" in
+  linux/x86_64) arch=amd64 ;;
+  linux/aarch64 | darwin/arm64) arch=arm64 ;;
+  *) fatal "devbase has no release for $os/$machine" ;;
+  esac
+  archive="devbase_${tag#v}_${os}_${arch}.tar.gz"
+  baseURL="https://github.com/getoutreach/devbase/releases/download/$tag"
+
+  # Extract in a temporary directory, so that a failed or concurrent run
+  # never leaves or runs a partial binary.
+  mkdir -p "$(dirname "$bin")"
+  tmp="$(mktemp -d "$(dirname "$bin")/tmp.XXXXXX")"
+  # stdout is the binary's path, and http_fetch prints retries there.
+  local failure=""
+  # Fetch the small checksums file first, so that a release without its
+  # assets fails before the archive is downloaded.
+  if ! http_fetch "$baseURL/checksums.txt" "$tmp/checksums.txt" >&2 ||
+    ! http_fetch "$baseURL/$archive" "$tmp/$archive" >&2; then
+    failure="failed to download devbase $tag from $baseURL"
+  elif ! devbase_checksum_matches "$tmp/$archive" "$tmp/checksums.txt"; then
+    failure="the checksum of $archive does not match checksums.txt"
+  elif ! tar --directory="$tmp" --extract --gzip --file="$tmp/$archive" devbase ||
+    ! mv "$tmp/devbase" "$bin"; then
+    failure="failed to extract devbase $tag from $archive"
+  fi
+  rm -rf "$tmp"
+  [[ -z $failure ]] || fatal "$failure"
+
+  devbase_prune_cached_binaries
+  echo "$bin"
 }
 
 # devbase_run runs the devbase binary at the given path with --skip-update
@@ -255,10 +313,18 @@ devbase_run() {
 }
 
 # devbase_cli_binary echoes the path to a devbase binary for the given
-# tag. It uses the devbase that find_tool resolves if its version
-# matches exactly, and installs the release otherwise.
+# tag. It uses the cached release if there is one, then the devbase that
+# find_tool resolves if its version matches exactly, and downloads the
+# release otherwise.
 devbase_cli_binary() {
   local version="$1"
+
+  local cached
+  cached="$(cached_binary_path devbase "$version")"
+  if [[ -x $cached ]]; then
+    echo "$cached"
+    return
+  fi
 
   local existing
   existing="$(find_tool devbase 2>/dev/null || true)"
