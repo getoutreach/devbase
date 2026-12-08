@@ -402,6 +402,18 @@ stub_release_download() {
   assert [ -x "$BATS_TEST_TMPDIR/bin/tomlq" ]
 }
 
+@test "devbase_install_release keeps the link when the binary is the link itself" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  echo "release" >"$BATS_TEST_TMPDIR/real"
+  ln -s "$BATS_TEST_TMPDIR/real" "$BATS_TEST_TMPDIR/bin/devbase"
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  devbase_cli_binary() { echo "$BATS_TEST_TMPDIR/bin/devbase"; }
+
+  run devbase_install_release v2.41.0 "$BATS_TEST_TMPDIR/bin"
+  assert_success
+  assert_equal "$(cat "$BATS_TEST_TMPDIR/bin/devbase")" "release"
+}
+
 @test "devbase_install_release installs nothing when the release cannot be found" {
   # shellcheck disable=SC2329 # Why: called indirectly as a stub.
   devbase_cli_binary() { return 1; }

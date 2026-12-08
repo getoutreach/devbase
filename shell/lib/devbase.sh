@@ -219,7 +219,8 @@ devbase_install_release() {
   bin="$(devbase_cli_binary "$tag")" || return 1
 
   mkdir -p "$binDir"
-  ln -sf "$bin" "$binDir/devbase"
+  # Linking a link to itself would break it.
+  [[ $bin -ef $binDir/devbase ]] || ln -sf "$bin" "$binDir/devbase"
   devbase_install_shims "$binDir"
 }
 
