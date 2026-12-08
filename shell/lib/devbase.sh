@@ -223,7 +223,12 @@ devbase_install_from_source() {
 # devbase_cli_installed_release echoes the path of the devbase release for
 # the given tag (for example, "v2.40.0") that mise has already installed.
 # It fails without installing anything when mise has no such release.
+#
+# It ignores the mise lockfile: a global mise.lock that pins an older
+# release with the same version prefix (for example 2.41.0-rc.14 for a
+# request for 2.41.0) would make mise resolve to that release.
 devbase_cli_installed_release() {
+  local -x MISE_LOCKFILE=false
   local binary
   binary="$(run_mise which --tool "$(devbase_mise_tool)@${1#v}" devbase 2>/dev/null)" && [[ -n $binary ]] && echo "$binary"
 }
@@ -233,6 +238,8 @@ devbase_cli_installed_release() {
 # path. devbase_cli_binary calls it only when no devbase of that
 # version is installed.
 devbase_cli_download_release() {
+  # See devbase_cli_installed_release for why the lockfile is off.
+  local -x MISE_LOCKFILE=false
   local devbaseVersion="${1#v}"
 
   # stdout is the binary's path, so send the install's output to stderr.

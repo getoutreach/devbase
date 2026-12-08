@@ -319,6 +319,26 @@ EOF
   assert_output "/fake/mise/devbase"
 }
 
+@test "devbase_cli_installed_release ignores the mise lockfile" {
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  run_mise() { echo "lockfile=$MISE_LOCKFILE"; }
+
+  run devbase_cli_installed_release "v2.41.0"
+  assert_success
+  assert_output "lockfile=false"
+}
+
+@test "devbase_cli_download_release installs without the mise lockfile" {
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  install_tool_with_mise() { echo "install lockfile=$MISE_LOCKFILE" >&2; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  run_mise() { echo "/fake/mise/devbase"; }
+
+  run devbase_cli_download_release "v2.41.0"
+  assert_success
+  assert_output --partial "install lockfile=false"
+}
+
 @test "devbase_install_from_source fails without go" {
   # shellcheck disable=SC2329 # Why: called indirectly as a stub.
   find_tool() { return 1; }
