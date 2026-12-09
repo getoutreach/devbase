@@ -33,8 +33,25 @@ fi
 # TODO: Replace this with box config when CI has access.
 ORG=getoutreach
 
-# Setup Ruby Authentication if bundle exists.
-if asdf_shim_activated bundle --version; then
+# ruby_auth_needed determines if the repo needs GitHub Packages access for Ruby.
+# The Ruby gRPC client builds and publishes with it. A repo that uses private
+# gems for another reason sets GITHUB_PACKAGES_RUBY=true to opt in. When
+# service.yaml cannot be read, it returns true to keep the previous behavior.
+ruby_auth_needed() {
+  if [[ ${GITHUB_PACKAGES_RUBY:-} == "true" ]]; then
+    return 0
+  fi
+
+  local grpcClients
+  if ! grpcClients="$("$YQ" -r '.arguments.grpcClients // [] | .[]' <"$(get_service_yaml)" 2>/dev/null)"; then
+    return 0
+  fi
+
+  grep -qx "ruby" <<<"$grpcClients"
+}
+
+# Setup Ruby Authentication if bundle exists and the repo needs it.
+if ruby_auth_needed && asdf_shim_activated bundle --version; then
   info_sub "💎 Ruby"
   # Configure bundler access. Discard the output of bundler. Newer versions of
   # bundler can print the credentials of the source that they configure.
