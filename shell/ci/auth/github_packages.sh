@@ -33,11 +33,31 @@ fi
 # TODO: Replace this with box config when CI has access.
 ORG=getoutreach
 
-# Setup Ruby Authentication if bundle exists.
-if asdf_shim_activated bundle --version; then
+# ruby_auth_needed determines if the repo needs GitHub Packages access for Ruby.
+# The Ruby gRPC client builds and publishes with it. A repo that uses private
+# gems for another reason sets GITHUB_PACKAGES_RUBY=true to opt in. When
+# service.yaml cannot be read, it returns true to keep the previous behavior.
+ruby_auth_needed() {
+  if [[ ${GITHUB_PACKAGES_RUBY:-} == "true" ]]; then
+    return 0
+  fi
+
+  local grpcClients
+  if ! grpcClients="$("$YQ" -r '.arguments.grpcClients // [] | .[]' <"$(get_service_yaml)" 2>/dev/null)"; then
+    return 0
+  fi
+
+  grep -qx "ruby" <<<"$grpcClients"
+}
+
+# Setup Ruby Authentication if bundle exists and the repo needs it.
+if ruby_auth_needed && asdf_shim_activated bundle --version; then
   info_sub "💎 Ruby"
-  # Configure bundler access
-  bundle config "https://rubygems.pkg.github.com/$ORG" "$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN"
+  # Configure bundler access. Discard the output of bundler. Newer versions of
+  # bundler can print the credentials of the source that they configure.
+  if ! bundle config set --global "https://rubygems.pkg.github.com/$ORG" "$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN" >/dev/null 2>&1; then
+    warn "Failed to configure bundler for GitHub Packages"
+  fi
 
   # Configure gem access
   mkdir -p "$HOME/.gem"
@@ -48,6 +68,9 @@ EOF
 
   chmod 0600 "$HOME/.gem/credentials"
 
+  # RubyGems only sends basic auth taken from the source URL, so the URL must
+  # contain the token. RubyGems redacts the password in its output. Do not run
+  # `gem sources -l` here, it prints the raw URL.
   cat >"$HOME/.gemrc" <<EOF
 ---
 :backtrace: false
