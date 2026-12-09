@@ -36,8 +36,11 @@ ORG=getoutreach
 # Setup Ruby Authentication if bundle exists.
 if asdf_shim_activated bundle --version; then
   info_sub "💎 Ruby"
-  # Configure bundler access
-  bundle config "https://rubygems.pkg.github.com/$ORG" "$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN"
+  # Configure bundler access. Discard the output of bundler. Newer versions of
+  # bundler can print the credentials of the source that they configure.
+  if ! bundle config set --global "https://rubygems.pkg.github.com/$ORG" "$GITHUB_USERNAME:$GITHUB_PACKAGES_TOKEN" >/dev/null 2>&1; then
+    warn "Failed to configure bundler for GitHub Packages"
+  fi
 
   # Configure gem access
   mkdir -p "$HOME/.gem"
@@ -48,6 +51,9 @@ EOF
 
   chmod 0600 "$HOME/.gem/credentials"
 
+  # RubyGems only sends basic auth taken from the source URL, so the URL must
+  # contain the token. RubyGems redacts the password in its output. Do not run
+  # `gem sources -l` here, it prints the raw URL.
   cat >"$HOME/.gemrc" <<EOF
 ---
 :backtrace: false
