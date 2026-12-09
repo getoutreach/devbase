@@ -81,12 +81,14 @@ else
   devbaseVersion="$(devbase_cli_version)"
   if devbase_cli_is_tagged_version "$devbaseVersion"; then
     info "Installing devbase CLI $devbaseVersion"
-    install_tool_with_mise "$(devbase_mise_tool)" "${devbaseVersion#v}"
+    devbase_install_release "$devbaseVersion" "$HOME/.local/bin" || exit 1
   else
     info "Building devbase $devbaseVersion from source"
     devbase_install_from_source "$HOME/.local/bin"
-    export PATH="$HOME/.local/bin:$PATH"
   fi
+  export PATH="$HOME/.local/bin:$PATH"
+  # Later steps find the CLI and its shims through BASH_ENV.
+  add_local_bin_to_bash_env
 fi
 
 if [[ -e /opt/vault ]]; then

@@ -8,6 +8,16 @@ DEVBASE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 # shellcheck source=./metrics.sh
 source "${DEVBASE_LIB_DIR}/metrics.sh"
 
+# add_local_bin_to_bash_env adds $HOME/.local/bin to PATH in BASH_ENV, so that
+# later CI steps find the binaries installed there. It adds the line once, and
+# does nothing when BASH_ENV is unset.
+add_local_bin_to_bash_env() {
+  # shellcheck disable=SC2016 # Why: $HOME and $PATH expand when BASH_ENV is sourced.
+  local line='export PATH="$HOME/.local/bin:$PATH"'
+  [[ -n ${BASH_ENV:-} ]] || return 0
+  grep -qxF "$line" "$BASH_ENV" 2>/dev/null || echo "$line" >>"$BASH_ENV"
+}
+
 # Installs `mise` if it isn't already found in PATH.
 # If running as root, install to /usr/local/bin. Otherwise, install
 # to $HOME/.local/bin.
@@ -50,12 +60,12 @@ ensure_mise_installed() {
 
     if [[ -n $BASH_ENV ]]; then
       info_sub "Adding mise to BASH_ENV: $BASH_ENV"
+      if [[ -z $is_root ]]; then
+        add_local_bin_to_bash_env
+      fi
       # shellcheck disable=SC2016
       # Why: Appending a PATH to BASH_ENV
       {
-        if [[ -z $is_root ]]; then
-          echo 'export PATH="$HOME/.local/bin:$PATH"'
-        fi
         if ! mise_manages_tool_versions; then
           echo 'export MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES=none'
         fi
@@ -124,15 +134,19 @@ install_mise() {
   run_mise settings set ruby.compile true
 }
 
-# Fetch a URL via either curl or wget, with retries, with the response body going to stdout.
+# Fetch a URL via either curl or wget, with retries, with the response body going to stdout,
+# or to the file given as the second argument. Each retry overwrites that file, so a failed
+# attempt does not affect the next one. After the last failed attempt, the file can be partial.
 http_fetch() {
   local url="$1"
+  local output="${2:--}"
+
   if command_exists curl; then
-    retry 5 5 curl --fail --silent --show-error --location "$url"
+    retry 5 5 curl --fail --silent --show-error --location --output "$output" "$url"
   elif command_exists wget; then
     # Using short flags because of busybox compatibility.
-    # -q: --quiet; -O -: --output-document - (stdout)
-    retry 5 5 wget -q -O - "$url"
+    # -q: --quiet; -O: --output-document
+    retry 5 5 wget -q -O "$output" "$url"
   else
     error "Could not fetch URL '$url', missing either curl or wget"
     return 1

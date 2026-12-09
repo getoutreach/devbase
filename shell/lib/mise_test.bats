@@ -128,3 +128,72 @@ kubectl@1.34.7"
   assert_success
   assert_output ""
 }
+
+@test "http_fetch writes to the output file and starts it over on each retry" {
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  sleep() { :; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  curl() {
+    local out=""
+    while [[ $# -gt 0 ]]; do
+      [[ $1 == --output ]] && out="$2"
+      shift
+    done
+    echo call >>"$REPO_DIR/calls"
+    if [[ $(wc -l <"$REPO_DIR/calls") -eq 1 ]]; then
+      echo "partial" >"$out"
+      return 1
+    fi
+    echo "full body" >"$out"
+  }
+
+  run http_fetch https://example.com/file "$REPO_DIR/file"
+  assert_success
+  assert_equal "$(cat "$REPO_DIR/file")" "full body"
+}
+
+@test "http_fetch sends the body to stdout without an output file" {
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  curl() {
+    [[ " $* " == *" --output - "* ]] || return 1
+    echo "body"
+  }
+
+  run http_fetch https://example.com/file
+  assert_success
+  assert_output "body"
+}
+
+@test "http_fetch falls back to wget and writes to the output file" {
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  command_exists() { [[ $1 == wget ]]; }
+  # shellcheck disable=SC2329 # Why: called indirectly as a stub.
+  wget() {
+    [[ $1 == -q && $2 == -O && $3 == "$REPO_DIR/file" && $4 == https://example.com/file ]] || return 1
+    echo "wget body" >"$3"
+  }
+
+  run http_fetch https://example.com/file "$REPO_DIR/file"
+  assert_success
+  assert_equal "$(cat "$REPO_DIR/file")" "wget body"
+}
+
+@test "add_local_bin_to_bash_env adds the PATH line to BASH_ENV once" {
+  export BASH_ENV="$REPO_DIR/bash_env"
+
+  run add_local_bin_to_bash_env
+  assert_success
+  run add_local_bin_to_bash_env
+  assert_success
+
+  # shellcheck disable=SC2016 # Why: the line must keep $HOME and $PATH unexpanded.
+  assert_equal "$(cat "$BASH_ENV")" 'export PATH="$HOME/.local/bin:$PATH"'
+}
+
+@test "add_local_bin_to_bash_env does nothing when BASH_ENV is unset" {
+  unset BASH_ENV
+
+  run add_local_bin_to_bash_env
+  assert_success
+  assert_output ""
+}
