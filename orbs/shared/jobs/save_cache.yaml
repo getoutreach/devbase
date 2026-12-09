@@ -60,7 +60,7 @@ steps:
       steps:
         - restore_cache:
             keys:
-              - v1-toggle-daily-cache-{{ arch }}-{{ .Revision }}
+              - gen2-toggle-daily-cache-linux-amd64-{{ .Revision }}
         - run:
             name: Check cache flag
             command: |
@@ -77,15 +77,16 @@ steps:
         - run:
             name: Run tests
             command: make test
-        # Daily cache restored by all Docker-executor jobs (and machine jobs that opt in)
+        # Daily cache restored by all Docker-executor jobs (and machine jobs that opt in).
+        # The key has no CPU model, so any job on this platform can restore it.
         - save_cache:
-            key: v1-daily-cache-{{ arch }}-{{ epoch }}
+            key: gen2-daily-cache-linux-amd64-{{ epoch }}
             paths:
               - "~/.cache"
               - "~/.asdf"
               - "~/.outreach/.cache"
         - save_cache:
-            key: v1-toggle-daily-cache-{{ arch }}-{{ .Revision }}
+            key: gen2-toggle-daily-cache-linux-amd64-{{ .Revision }}
             paths:
               - "~/cache-toggle"
 

@@ -77,10 +77,24 @@ steps:
       condition:
         not: << parameters.skip >>
       steps:
-        - setup_environment:
-            machine: << parameters.machine >>
-            setup_remote_docker: << parameters.setup_remote_docker >>
-            checkout_method: << parameters.checkout_method >>
+        # macOS jobs cannot use the Linux cache, so they get their own.
+        - when:
+            condition:
+              equal: [testbed-macos, << parameters.executor_name >>]
+            steps:
+              - setup_environment:
+                  machine: << parameters.machine >>
+                  setup_remote_docker: << parameters.setup_remote_docker >>
+                  checkout_method: << parameters.checkout_method >>
+                  cache_platform: darwin-arm64
+        - unless:
+            condition:
+              equal: [testbed-macos, << parameters.executor_name >>]
+            steps:
+              - setup_environment:
+                  machine: << parameters.machine >>
+                  setup_remote_docker: << parameters.setup_remote_docker >>
+                  checkout_method: << parameters.checkout_method >>
         - run:
             name: Run tests
             command: make test
