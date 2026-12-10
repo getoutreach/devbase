@@ -2,7 +2,7 @@
 ## <<Stencil::Block(buildStages)>>
 
 ## <</Stencil::Block>>
-FROM 182192988802.dkr.ecr.us-east-2.amazonaws.com/outreach-docker/golang:1.25.7 AS builder
+FROM 182192988802.dkr.ecr.us-east-2.amazonaws.com/outreach-docker/golang:1.27.4 AS builder
 ARG VERSION
 ENV GOCACHE="/go-build-cache"
 ENV GOPRIVATE=github.com/getoutreach/*
