@@ -133,6 +133,23 @@ func TestTomlqCommand_Errors(t *testing.T) {
 	}
 }
 
+// TestTomlqCommand_Help confirms -h/--help print usage to stdout and
+// exit zero, and that the usage lists only flags tomlq accepts.
+func TestTomlqCommand_Help(t *testing.T) {
+	for _, flag := range []string{"--help", "-h"} {
+		t.Run(flag, func(t *testing.T) {
+			stdout, stderr, err := runTomlqCommand(t, "", flag)
+			assert.NilError(t, err)
+			assert.Equal(t, stderr, "")
+			assert.Assert(t, strings.HasPrefix(stdout, "Usage: devbase tomlq "), stdout)
+			assert.Assert(t, strings.Contains(stdout, "--raw-output"), stdout)
+			for _, unsupported := range []string{"--yaml-output", "--in-place", "--indentless"} {
+				assert.Assert(t, !strings.Contains(stdout, unsupported), "%s listed in: %s", unsupported, stdout)
+			}
+		})
+	}
+}
+
 // TestTomlqCommand_Version confirms -V identifies devbase tomlq.
 func TestTomlqCommand_Version(t *testing.T) {
 	stdout, _, err := runTomlqCommand(t, "", "-V")

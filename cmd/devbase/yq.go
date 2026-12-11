@@ -20,9 +20,7 @@ import (
 // design plan's "Flag parsing decision") -- devbase yq parses its own
 // argv entirely via internal/yq.Main, which also means cli/v3 never
 // auto-handles -h/--help for this subcommand; internal/yq's own flag
-// parser decides that behavior instead (currently: -h/--help is
-// simply unrecognized, like any other flag devbase yq does not
-// define).
+// parser handles it instead and prints its own usage text.
 func newYqCommand() *cli.Command {
 	return &cli.Command{
 		Name:            "yq",
