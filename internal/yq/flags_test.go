@@ -104,6 +104,21 @@ func TestParseYqFlags_TwoTokenFlags(t *testing.T) {
 	assert.DeepEqual(t, rest, []string{"."})
 }
 
+// TestParseYqFlags_Help confirms -h and --help set the same field, and
+// that a bundled -rh parses as -r plus -h.
+func TestParseYqFlags_Help(t *testing.T) {
+	for _, arg := range []string{"-h", "--help"} {
+		flags, _, err := parseYqFlags([]string{arg})
+		assert.NilError(t, err)
+		assert.Assert(t, flags.Help)
+	}
+
+	flags, _, err := parseYqFlags([]string{"-rh"})
+	assert.NilError(t, err)
+	assert.Assert(t, flags.RawOutput)
+	assert.Assert(t, flags.Help)
+}
+
 // TestParseYqFlags_UnknownFlag confirms a token matching no yqFlags
 // field is a distinct, generic error -- not the deferred/separate-
 // feature wording Validate produces for a recognized flag.

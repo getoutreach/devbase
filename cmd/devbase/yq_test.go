@@ -231,6 +231,22 @@ func TestYqCommand_Version(t *testing.T) {
 	assert.Assert(t, strings.Contains(stdout, "devbase yq"), stdout)
 }
 
+// TestYqCommand_Help confirms -h/--help print usage to stdout and exit
+// zero, rather than failing as an unknown flag. Help also wins over any
+// other flag or argument, so it works even next to a flag that would
+// otherwise be rejected.
+func TestYqCommand_Help(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"-f", "--help"}, {"-r", ".a", "-h"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, stderr, err := runYqCommand(t, "", args...)
+			assert.NilError(t, err)
+			assert.Equal(t, stderr, "")
+			assert.Assert(t, strings.HasPrefix(stdout, "Usage: devbase yq "), stdout)
+			assert.Assert(t, strings.Contains(stdout, "--yaml-output"), stdout)
+		})
+	}
+}
+
 // TestYqCommand_PartialOutputBeforeError confirms a filter that emits
 // a value and then errors still prints the earlier value, matching
 // real jq/gojq CLI behavior (`jq -c '1, error("boom")'` prints 1
