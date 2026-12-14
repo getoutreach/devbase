@@ -9,13 +9,13 @@ import (
 	"strings"
 )
 
+// The command summaries are one clause with no final period. The command
+// list shows them unchanged, and the -h/--help text adds the period.
 const (
-	// YAMLSummary describes `devbase yq` in one clause, with no final
-	// period. The command list shows it as is, and the -h/--help text
-	// adds the period.
+	// YAMLSummary describes `devbase yq`.
 	YAMLSummary = "Evaluate a jq-compatible filter against YAML (or JSON) input"
 
-	// TOMLSummary describes `devbase tomlq` in the same way as YAMLSummary.
+	// TOMLSummary describes `devbase tomlq`.
 	TOMLSummary = "Evaluate a jq-compatible filter against TOML input"
 )
 
