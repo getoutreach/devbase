@@ -44,7 +44,7 @@ var flagHelps = []flagHelp{ //nolint:gochecknoglobals // Why: read-only lookup t
 	{spelling: "-h, --help", description: "print this help and exit"},
 }
 
-// usageText returns the -h/--help text for the command in describes.
+// usageText returns the -h/--help text for the command described by in.
 func usageText(in inputFormat) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Usage: devbase %s [flags] <filter> [file...]\n\n", in.name)

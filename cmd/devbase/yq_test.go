@@ -232,9 +232,8 @@ func TestYqCommand_Version(t *testing.T) {
 }
 
 // TestYqCommand_Help confirms -h/--help print usage to stdout and exit
-// zero, rather than failing as an unknown flag. Help also wins over any
-// other flag or argument, so it works even next to a flag that would
-// otherwise be rejected.
+// zero, rather than failing as an unknown flag. Help also wins over a
+// flag that Validate rejects, such as -f.
 func TestYqCommand_Help(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"-h"}, {"-f", "--help"}, {"-r", ".a", "-h"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

@@ -81,9 +81,10 @@ func run(ctx context.Context, in inputFormat, args []string, stdin io.Reader, st
 		return fail(stderr, in.name, "%v", err)
 	}
 
-	// -h/--help wins over every other flag and check below, so it works
-	// even next to a flag that Validate would reject. cli/v3 cannot
-	// handle it for us: see newYqCommand.
+	// -h/--help wins over the checks below, so it works even next to a
+	// flag that Validate rejects. A parse error above, such as an unknown
+	// flag, is still reported first. cli/v3 cannot handle help for us: see
+	// newYqCommand.
 	if flags.Help {
 		fmt.Fprint(stdout, usageText(in))
 		return 0
