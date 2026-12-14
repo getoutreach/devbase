@@ -17,7 +17,7 @@ import (
 func newTomlqCommand() *cli.Command {
 	return &cli.Command{
 		Name:            "tomlq",
-		Usage:           "Evaluate a jq-compatible filter against TOML input",
+		Usage:           yq.TOMLSummary,
 		ArgsUsage:       "<filter> [file...]",
 		SkipFlagParsing: true,
 		HideHelp:        true,
