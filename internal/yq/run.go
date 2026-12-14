@@ -51,6 +51,9 @@ type inputFormat struct {
 	validate func(*yqFlags) error
 	// summary is the one-line description at the top of the usage text.
 	summary string
+	// note, when set, is one more sentence that follows summary in the
+	// usage text.
+	note string
 	// yamlFlags is whether the usage text lists the YAML-only flags.
 	yamlFlags bool
 }
@@ -61,7 +64,7 @@ var (
 	yamlInput = inputFormat{
 		name:      "yq",
 		decode:    SplitYAMLDocumentsWithNodes,
-		summary:   "Evaluate a jq-compatible filter against YAML (or JSON) input.",
+		summary:   YAMLSummary,
 		yamlFlags: true,
 	}
 
@@ -70,7 +73,8 @@ var (
 		name:     "tomlq",
 		decode:   decodeTOMLInput,
 		validate: validateTOML,
-		summary:  "Evaluate a jq-compatible filter against TOML input. The output is always JSON.",
+		summary:  TOMLSummary,
+		note:     "The output is always JSON.",
 	}
 )
 

@@ -9,6 +9,16 @@ import (
 	"strings"
 )
 
+const (
+	// YAMLSummary describes `devbase yq` in one clause, with no final
+	// period. The command list shows it as is, and the -h/--help text
+	// adds the period.
+	YAMLSummary = "Evaluate a jq-compatible filter against YAML (or JSON) input"
+
+	// TOMLSummary describes `devbase tomlq` in the same way as YAMLSummary.
+	TOMLSummary = "Evaluate a jq-compatible filter against TOML input"
+)
+
 // flagHelp documents one flag in the usage text.
 type flagHelp struct {
 	// spelling is the flag as the user types it, including any argument
@@ -48,7 +58,11 @@ var flagHelps = []flagHelp{ //nolint:gochecknoglobals // Why: read-only lookup t
 func usageText(in inputFormat) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Usage: devbase %s [flags] <filter> [file...]\n\n", in.name)
-	fmt.Fprintf(&b, "%s\n\nThe filter uses jq syntax. With no file, the input is read from stdin.\n\nFlags:\n", in.summary)
+	fmt.Fprintf(&b, "%s.", in.summary)
+	if in.note != "" {
+		fmt.Fprintf(&b, " %s", in.note)
+	}
+	b.WriteString("\n\nThe filter uses jq syntax. With no file, the input is read from stdin.\n\nFlags:\n")
 	for _, f := range flagHelps {
 		if f.yamlOnly && !in.yamlFlags {
 			continue

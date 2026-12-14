@@ -24,7 +24,7 @@ import (
 func newYqCommand() *cli.Command {
 	return &cli.Command{
 		Name:            "yq",
-		Usage:           "Evaluate a jq-compatible filter against YAML (or JSON) input",
+		Usage:           yq.YAMLSummary,
 		ArgsUsage:       "<filter> [file...]",
 		SkipFlagParsing: true,
 		HideHelp:        true,
