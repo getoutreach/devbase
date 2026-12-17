@@ -45,7 +45,9 @@ type commitType struct {
 
 // The conventional commit types that more than one table uses.
 const (
-	typeFix   = "fix"
+	// typeFix is the conventional commit type for bug fixes.
+	typeFix = "fix"
+	// typeBuild is the conventional commit type for build changes.
 	typeBuild = "build"
 )
 

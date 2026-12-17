@@ -92,11 +92,12 @@ type PublishOptions struct {
 	DryRun bool
 }
 
-// stepPublish is the name of the publish step, and gitPush is the git
-// subcommand that the push steps run.
+// The names that the publish and push steps share.
 const (
+	// stepPublish is the name of the publish step.
 	stepPublish = "publish"
-	gitPush     = "push"
+	// gitPush is the git subcommand that the push steps run.
+	gitPush = "push"
 )
 
 // Publish publishes a planned release, in the order of the RFC:

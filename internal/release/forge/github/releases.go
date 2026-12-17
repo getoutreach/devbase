@@ -246,8 +246,11 @@ func makeLatest(latest bool) string {
 
 // The media types that several extensions share.
 const (
+	// mimeOctetStream is the media type for binary files.
 	mimeOctetStream = "application/octet-stream"
-	mimeTextPlain   = "text/plain"
+	// mimeTextPlain is the media type for plain text files.
+	mimeTextPlain = "text/plain"
+	// mimeJavaArchive is the media type for Java archives.
 	mimeJavaArchive = "application/java-archive"
 )
 
