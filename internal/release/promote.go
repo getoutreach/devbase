@@ -1,7 +1,7 @@
 // Copyright 2026 Outreach Corporation. All Rights Reserved.
 
 // Description: Promotes the latest release candidate to the release
-// branch, which dtss-tools did with a force push.
+// branch, which an earlier tool did with a force push.
 
 package release
 
