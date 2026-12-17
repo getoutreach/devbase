@@ -184,7 +184,7 @@ func (py *pythonRegistry) prepare(ctx context.Context, p *regTarget) error {
 		return err
 	}
 	fmt.Fprintf(p.log, "Write version %s to pyproject.toml in %s\n", s.version, s.dir)
-	if _, err := p.run(ctx, p.log, &command{dir: s.dir, env: s.env, name: poetry, args: []string{"version", p.version}}); err != nil {
+	if _, err := p.run(ctx, p.log, &command{dir: s.dir, env: s.env, name: poetry, args: []string{versionArg, p.version}}); err != nil {
 		return fmt.Errorf("poetry version: %w", err)
 	}
 	return nil
@@ -364,6 +364,7 @@ func stageFiles(dir string, files []string) (string, error) {
 		if err != nil {
 			return tmp, fmt.Errorf("read %s: %w", f, err)
 		}
+		//nolint:gosec // Why: tmp is a folder that MkdirTemp made, and f is a fixed file name.
 		if err := os.WriteFile(filepath.Join(tmp, f), b, 0o600); err != nil {
 			return tmp, fmt.Errorf("write %s: %w", f, err)
 		}
@@ -435,7 +436,7 @@ func (py *pythonRegistry) poetryEnv(ctx context.Context, p *regTarget, s *python
 	if token == "" {
 		return nil, errPythonNoToken
 	}
-	return append(s.env[:len(s.env):len(s.env)],
+	return append(slices.Clip(s.env),
 		poetryURLEnv+"="+endpoint, poetryUserEnv+"=aws", poetryPasswordEnv+"="+token), nil
 }
 

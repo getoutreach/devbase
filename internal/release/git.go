@@ -221,7 +221,7 @@ func (g *Git) CommitsWithFiles(ctx context.Context, from, to string) ([]FileComm
 			continue
 		}
 		msg, names, _ := strings.Cut(rest, fieldSep)
-		c := FileCommit{RawCommit: RawCommit{Hash: strings.TrimSpace(hash), Message: js.Trim(msg)}}
+		c := FileCommit{Hash: strings.TrimSpace(hash), Message: js.Trim(msg)}
 		for name := range strings.SplitSeq(names, "\x00") {
 			if name = strings.TrimLeft(name, "\n"); name != "" {
 				c.Files = append(c.Files, name)

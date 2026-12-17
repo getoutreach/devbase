@@ -59,6 +59,8 @@ var (
 )
 
 // publisher is one publishers entry. Exactly one field is set.
+//
+//nolint:recvcheck // Why: MarshalYAML needs a value receiver, so that it also applies to values that are not addressable.
 type publisher struct {
 	Notes  *struct{}
 	GitHub *github

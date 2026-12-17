@@ -70,7 +70,7 @@ var defaultRules = []spec.Rule{
 	{Breaking: true, Release: spec.BumpMajor},
 	{Revert: true, Release: spec.BumpPatch},
 	{Type: "feat", Release: spec.BumpMinor},
-	{Type: "fix", Release: spec.BumpPatch},
+	{Type: typeFix, Release: spec.BumpPatch},
 	{Type: "perf", Release: spec.BumpPatch},
 	{Type: "FEAT", Release: spec.BumpMinor},
 	{Type: "FIX", Release: spec.BumpPatch},

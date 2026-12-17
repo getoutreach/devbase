@@ -156,6 +156,7 @@ func (g *gemRegistry) checkBuild(ctx context.Context, p *regTarget) (err error) 
 		return fmt.Errorf("read the gem version file: %w", err)
 	}
 	defer func() {
+		//nolint:gosec // Why: the version file is a path from the release config, in the checkout of the operator.
 		if werr := os.WriteFile(s.versionFile, orig, 0o600); werr != nil {
 			err = errors.Join(err, fmt.Errorf("restore the gem version file: %w", werr))
 		}
@@ -260,7 +261,7 @@ func (g *gemRegistry) hasVersion(ctx context.Context, p *regTarget, s *gemSessio
 	if client.BaseURL, err = url.Parse(strings.TrimSuffix(base, "/") + "/"); err != nil {
 		return false, fmt.Errorf("parse GITHUB_API_URL: %w", err)
 	}
-	opts := &gh.PackageListOptions{ListOptions: gh.ListOptions{PerPage: 100}}
+	opts := &gh.PackageListOptions{PerPage: 100}
 	for {
 		versions, resp, err := client.Organizations.PackageGetAllVersions(ctx, owner, "rubygems", s.name, opts)
 		var ghErr *gh.ErrorResponse
@@ -292,7 +293,7 @@ func (g *gemRegistry) hasVersion(ctx context.Context, p *regTarget, s *gemSessio
 // for the others, so no API call tells a private gem that the token
 // cannot read from a missing gem; the log says so.
 func confirmMissing(ctx context.Context, client *gh.Client, log io.Writer, name, owner string) error {
-	opts := &gh.PackageListOptions{PackageType: gh.Ptr("rubygems"), ListOptions: gh.ListOptions{PerPage: 100}}
+	opts := &gh.PackageListOptions{PackageType: new("rubygems"), PerPage: 100}
 	for {
 		pkgs, resp, err := client.Organizations.ListPackages(ctx, owner, opts)
 		if err != nil {
@@ -369,6 +370,7 @@ func writeGemVersion(file, version string) error {
 	if !found {
 		return fmt.Errorf("%w: %s", errGemNoVersion, file)
 	}
+	//nolint:gosec // Why: the version file is a path from the release config, in the checkout of the operator.
 	if err := os.WriteFile(file, []byte(strings.Join(lines, "")), 0o600); err != nil {
 		return fmt.Errorf("write the gem version file: %w", err)
 	}

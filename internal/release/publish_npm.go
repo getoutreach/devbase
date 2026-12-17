@@ -66,6 +66,14 @@ func (pkg *npmPackage) isPrivate() bool {
 	return ok && b
 }
 
+// npmBin is the npm executable, and the flags are the npm options that
+// several commands pass.
+const (
+	npmBin         = "npm"
+	flagUserconfig = "--userconfig"
+	flagRegistry   = "--registry"
+)
+
 // npmRegistry publishes the npm package of an npm plugin.
 type npmRegistry struct {
 	plugin *spec.NPMPlugin
@@ -78,7 +86,7 @@ func newNPMRegistry(pl *spec.NPMPlugin) registry {
 
 // name names the registry in messages.
 func (n *npmRegistry) name() string {
-	return "npm"
+	return npmBin
 }
 
 // prepare verifies the package and, with confirmRegistry, the npm
@@ -97,8 +105,8 @@ func (n *npmRegistry) prepare(ctx context.Context, p *regTarget) error {
 	version := p.version
 	fmt.Fprintf(p.log, "Write version %s to package.json in %s\n", version, s.dir)
 	_, err = p.run(ctx, p.log, &command{
-		dir: s.dir, env: s.env, name: "npm",
-		args: []string{"version", version, "--userconfig", s.npmrc, "--no-git-tag-version", "--allow-same-version"},
+		dir: s.dir, env: s.env, name: npmBin,
+		args: []string{versionArg, version, flagUserconfig, s.npmrc, "--no-git-tag-version", "--allow-same-version"},
 	})
 	if err != nil {
 		return fmt.Errorf("npm version: %w", err)
@@ -162,8 +170,8 @@ func (n *npmRegistry) publish(ctx context.Context, p *regTarget) (*forge.Publish
 	}
 	fmt.Fprintf(p.log, "Publishing version %s to npm registry on dist-tag %s\n", version, distTag)
 	_, err = p.run(ctx, p.log, &command{
-		dir: p.dir, env: s.env, name: "npm",
-		args: []string{"publish", s.dir, "--userconfig", s.npmrc, "--tag", distTag, "--registry", s.registry},
+		dir: p.dir, env: s.env, name: npmBin,
+		args: []string{"publish", s.dir, flagUserconfig, s.npmrc, "--tag", distTag, flagRegistry, s.registry},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("npm publish: %w", err)
@@ -241,7 +249,7 @@ type npmSession struct {
 
 // close removes the temporary npm config.
 func (s *npmSession) close() {
-	_ = os.RemoveAll(s.tmp)
+	_ = os.RemoveAll(s.tmp) //nolint:gosec // Why: s.tmp is the folder that MkdirTemp made.
 }
 
 // npmView runs "npm view <arg> <field>" and returns its stdout, and
@@ -251,8 +259,8 @@ func (s *npmSession) close() {
 // when no version has the latest dist-tag.
 func (s *npmSession) npmView(ctx context.Context, p *regTarget, arg, field string) (stdout string, ok bool, err error) {
 	res, err := p.run(ctx, p.log, &command{
-		dir: p.dir, env: s.env, name: "npm",
-		args: []string{"view", arg, field, "--userconfig", s.npmrc, "--registry", s.registry},
+		dir: p.dir, env: s.env, name: npmBin,
+		args: []string{"view", arg, field, flagUserconfig, s.npmrc, flagRegistry, s.registry},
 	})
 	if err != nil {
 		if npmNotFoundRe.MatchString(res.stderr) {
@@ -296,8 +304,8 @@ func (s *npmSession) whoami(ctx context.Context, p *regTarget) error {
 // whoami.
 func (s *npmSession) registryCommand(ctx context.Context, p *regTarget, op string) error {
 	_, err := p.run(ctx, p.log, &command{
-		dir: p.dir, env: withoutEnv(s.env, "DEFAULT_NPM_REGISTRY"), name: "npm",
-		args: []string{op, "--userconfig", s.npmrc, "--registry", s.registry},
+		dir: p.dir, env: withoutEnv(s.env, "DEFAULT_NPM_REGISTRY"), name: npmBin,
+		args: []string{op, flagUserconfig, s.npmrc, flagRegistry, s.registry},
 	})
 	return err
 }
@@ -356,7 +364,7 @@ func npmBasicAuth(registry string, cfg map[string]string) bool {
 
 // readNPMPackage reads the package.json of dir, as get-pkg.js does.
 func readNPMPackage(dir string) (*npmPackage, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	b, err := os.ReadFile(filepath.Join(dir, "package.json")) //nolint:gosec // Why: dir is the package folder from the release config.
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%w in %s", errNPMNoPkg, dir)
 	}
@@ -401,6 +409,7 @@ func setNpmrcAuth(p *regTarget, s *npmSession, cfg map[string]string, files []st
 		current += nerfDart(s.registry) + ":_authToken = ${NPM_TOKEN}"
 		defer fmt.Fprintf(p.log, "Wrote NPM_TOKEN to %s\n", s.npmrc)
 	}
+	//nolint:gosec // Why: s.npmrc is a file in the folder that MkdirTemp made.
 	if err := os.WriteFile(s.npmrc, []byte(current), 0o600); err != nil {
 		return fmt.Errorf("write the npm config: %w", err)
 	}

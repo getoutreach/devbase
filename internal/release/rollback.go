@@ -121,7 +121,7 @@ func Rollback(ctx context.Context, r *Repo, opts *RollbackOptions) (_ []string, 
 		}
 	}
 	if len(pushRefs) > 0 {
-		if _, err := g.Run(ctx, append([]string{"push", "--", opts.Remote}, pushRefs...)...); err != nil {
+		if _, err := g.Run(ctx, append([]string{gitPush, "--", opts.Remote}, pushRefs...)...); err != nil {
 			return nil, fmt.Errorf("delete the remote refs: %w", err)
 		}
 	}
