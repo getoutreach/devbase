@@ -66,12 +66,14 @@ func (pkg *npmPackage) isPrivate() bool {
 	return ok && b
 }
 
-// npmBin is the npm executable, and the flags are the npm options that
-// several commands pass.
+// The npm executable, and the npm options that several commands pass.
 const (
-	npmBin         = "npm"
+	// npmBin is the npm executable.
+	npmBin = "npm"
+	// flagUserconfig is the npm option that names the npmrc file.
 	flagUserconfig = "--userconfig"
-	flagRegistry   = "--registry"
+	// flagRegistry is the npm option that names the registry.
+	flagRegistry = "--registry"
 )
 
 // npmRegistry publishes the npm package of an npm plugin.
