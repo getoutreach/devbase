@@ -50,6 +50,9 @@ type orbRegistry struct {
 	plugin *spec.OrbPlugin
 }
 
+// versionArg is the subcommand of the CLIs that set or print a version.
+const versionArg = "version"
+
 // newOrbRegistry returns the registry of an orb plugin.
 func newOrbRegistry(pl *spec.OrbPlugin) registry {
 	return &orbRegistry{plugin: pl}
@@ -69,7 +72,7 @@ func (o *orbRegistry) prepare(ctx context.Context, p *regTarget) error {
 	if envValue(env, "CIRCLECI_API_TOKEN") == "" {
 		errs = append(errs, errOrbNoToken)
 	}
-	if _, err := p.run(ctx, p.log, &command{dir: p.dir, env: env, name: orbCommand, args: []string{"version"}}); err != nil {
+	if _, err := p.run(ctx, p.log, &command{dir: p.dir, env: env, name: orbCommand, args: []string{versionArg}}); err != nil {
 		errs = append(errs, fmt.Errorf("%w: %w", errOrbNoCLI, err))
 	}
 	if o.plugin.Name == "" {

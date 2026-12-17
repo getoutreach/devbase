@@ -43,6 +43,12 @@ type commitType struct {
 	Hidden  bool
 }
 
+// The conventional commit types that more than one table uses.
+const (
+	typeFix   = "fix"
+	typeBuild = "build"
+)
+
 // commitTypes are the conventionalcommits preset types. Their order
 // sets the order of the sections.
 //
@@ -50,7 +56,7 @@ type commitType struct {
 var commitTypes = []commitType{
 	{Type: "feat", Section: "Features"},
 	{Type: "feature", Section: "Features"},
-	{Type: "fix", Section: "Bug Fixes"},
+	{Type: typeFix, Section: "Bug Fixes"},
 	{Type: "perf", Section: "Performance Improvements"},
 	{Type: "revert", Section: "Reverts"},
 	{Type: "docs", Section: "Documentation", Hidden: true},
@@ -58,7 +64,7 @@ var commitTypes = []commitType{
 	{Type: "chore", Section: "Miscellaneous Chores", Hidden: true},
 	{Type: "refactor", Section: "Code Refactoring", Hidden: true},
 	{Type: "test", Section: "Tests", Hidden: true},
-	{Type: "build", Section: "Build System", Hidden: true},
+	{Type: typeBuild, Section: "Build System", Hidden: true},
 	{Type: "ci", Section: "Continuous Integration", Hidden: true},
 }
 

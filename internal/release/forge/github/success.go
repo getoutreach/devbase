@@ -98,7 +98,7 @@ func (c *Client) Success(ctx context.Context, s *forge.Success) error {
 		return err
 	}
 	for _, i := range srIssues {
-		r, _, err := c.gh.Issues.Edit(ctx, owner, repo, i.Number, &gh.IssueRequest{State: gh.Ptr("closed")})
+		r, _, err := c.gh.Issues.Edit(ctx, owner, repo, i.Number, &gh.IssueRequest{State: new("closed")})
 		if err != nil {
 			errs = append(errs, apiError(fmt.Sprintf("close issue #%d", i.Number), err))
 			c.logf("Failed to close the issue #%d.", i.Number)
@@ -189,7 +189,7 @@ func (c *Client) commentOnIssue(ctx context.Context, owner, repo string, i *issu
 		kind = "PR"
 	}
 	err := func() error {
-		comment, _, err := c.gh.Issues.CreateComment(ctx, owner, repo, i.Number, &gh.IssueComment{Body: gh.Ptr(body)})
+		comment, _, err := c.gh.Issues.CreateComment(ctx, owner, repo, i.Number, &gh.IssueComment{Body: new(body)})
 		if err != nil {
 			return err
 		}
@@ -224,7 +224,7 @@ func (c *Client) associatedPRs(ctx context.Context, owner, repo string, shas []s
 		var data struct {
 			Repository json.RawMessage `json:"repository"`
 		}
-		vars := map[string]any{"owner": owner, "repo": repo}
+		vars := map[string]any{varOwner: owner, varRepo: repo}
 		if err := c.graphql(ctx, associatedPRsQuery(chunk), vars, &data); err != nil {
 			return nil, err
 		}
@@ -264,7 +264,7 @@ func (c *Client) morePRs(ctx context.Context, owner, repo, sha string, page *ass
 				Commit commitNode `json:"commit"`
 			} `json:"repository"`
 		}
-		vars := map[string]any{"owner": owner, "repo": repo, "sha": sha, "cursor": page.PageInfo.EndCursor}
+		vars := map[string]any{varOwner: owner, varRepo: repo, "sha": sha, "cursor": page.PageInfo.EndCursor}
 		if err := c.graphql(ctx, commitAssociatedPRsQuery, vars, &data); err != nil {
 			return nil, err
 		}
@@ -311,7 +311,7 @@ func (c *Client) relatedIssues(ctx context.Context, owner, repo string, numbers 
 		var data struct {
 			Repository json.RawMessage `json:"repository"`
 		}
-		vars := map[string]any{"owner": owner, "repo": repo}
+		vars := map[string]any{varOwner: owner, varRepo: repo}
 		if err := c.graphql(ctx, relatedIssuesQuery(chunk), vars, &data); err != nil {
 			return nil, err
 		}

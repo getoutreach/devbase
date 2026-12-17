@@ -21,6 +21,9 @@ type Template struct {
 	Tag     string
 }
 
+// templateEnv is the template variable that holds the environment.
+const templateEnv = "Env"
+
 // Apply renders a template with .Env from env. It rejects a
 // template that parseTemplate rejects with ErrUnsupported. A missing key
 // is an error, as in GoReleaser.
@@ -30,7 +33,7 @@ func (t *Template) Apply(s string, env []string) (string, error) {
 		return "", err
 	}
 	var buf bytes.Buffer
-	data := map[string]any{"Version": t.Version, "Tag": t.Tag, "Env": EnvMap(env)}
+	data := map[string]any{"Version": t.Version, "Tag": t.Tag, templateEnv: EnvMap(env)}
 	if err := tmpl.Execute(&buf, data); err != nil {
 		return "", fmt.Errorf("execute template: %w", err)
 	}

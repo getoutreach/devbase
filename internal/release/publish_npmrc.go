@@ -59,7 +59,7 @@ func npmrcConfig(cwd string, env []string) (cfg map[string]string, files []strin
 		if slices.Contains(files, file) {
 			return
 		}
-		b, err := os.ReadFile(file)
+		b, err := os.ReadFile(file) //nolint:gosec // Why: file is an npm config location, as in npm.
 		if err != nil || len(b) == 0 {
 			return
 		}
@@ -91,7 +91,7 @@ func npmrcConfig(cwd string, env []string) (cfg map[string]string, files []strin
 func findUp(dir, name string) string {
 	for {
 		file := filepath.Join(dir, name)
-		if _, err := os.Stat(file); err == nil {
+		if _, err := os.Stat(file); err == nil { //nolint:gosec // Why: file is an npm config location, as in npm.
 			return file
 		}
 		parent := filepath.Dir(dir)

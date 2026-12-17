@@ -92,6 +92,13 @@ type PublishOptions struct {
 	DryRun bool
 }
 
+// stepPublish is the name of the publish step, and gitPush is the git
+// subcommand that the push steps run.
+const (
+	stepPublish = "publish"
+	gitPush     = "push"
+)
+
 // Publish publishes a planned release, in the order of the RFC:
 // checksums, the keyless signature, generateNotes and prepare hooks, the
 // release commit, the tag and its git note, the publish step in plugin
@@ -127,7 +134,7 @@ func Publish(ctx context.Context, r *Repo, plan *Plan, opts *PublishOptions) (er
 		{"prepare", p.prepare, true},
 		{"tag", p.tag, true},
 		{"mirror_publish", func(ctx context.Context) error { return p.publishUnits(ctx, true) }, true},
-		{"publish", p.publish, true},
+		{stepPublish, p.publish, true},
 		{"success", p.success, false},
 	}
 	if opts.DryRun {
@@ -453,7 +460,7 @@ func tagRefs(ctx context.Context, g *Git, env []string, commit, channel string, 
 // pushAtomic pushes refs to remote in one atomic push: the remote gets
 // all of them or none.
 func pushAtomic(ctx context.Context, g *Git, remote string, refs []string) error {
-	if _, err := g.Run(ctx, append([]string{"push", "--atomic", "--", remote}, refs...)...); err != nil {
+	if _, err := g.Run(ctx, append([]string{gitPush, "--atomic", "--", remote}, refs...)...); err != nil {
 		return fmt.Errorf("push %s: %w", strings.Join(refs, " "), err)
 	}
 	return nil

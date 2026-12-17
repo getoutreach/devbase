@@ -23,6 +23,12 @@ const failLabel = "semantic-release"
 // failTitle is the default title of the failure issue.
 const failTitle = "The automated release is failing 🚨"
 
+// varOwner is the GraphQL variable that holds the repository owner.
+const varOwner = "owner"
+
+// varRepo is the GraphQL variable that holds the repository name.
+const varRepo = "repo"
+
 // failLabels returns the labels of the failure issue: the default
 // labels option, ["semantic-release"], and RELEASE_FAIL_LABEL, which
 // fail.js and find-sr-issues.js concatenate, so the label is there two
@@ -73,7 +79,7 @@ func (c *Client) Fail(ctx context.Context, branch string, errs []error) error {
 	if len(issues) > 0 {
 		number := issues[0].Number
 		c.logf("Found existing semantic-release issue #%d.", number)
-		comment, _, err := c.gh.Issues.CreateComment(ctx, owner, repo, number, &gh.IssueComment{Body: gh.Ptr(body)})
+		comment, _, err := c.gh.Issues.CreateComment(ctx, owner, repo, number, &gh.IssueComment{Body: new(body)})
 		if err != nil {
 			return apiError("comment on the failure issue", err)
 		}
@@ -82,7 +88,7 @@ func (c *Client) Fail(ctx context.Context, branch string, errs []error) error {
 	}
 
 	labels := failLabels()
-	req := &gh.IssueRequest{Title: gh.Ptr(failTitle), Body: gh.Ptr(body + "\n\n" + issueID), Labels: &labels}
+	req := &gh.IssueRequest{Title: new(failTitle), Body: new(body + "\n\n" + issueID), Labels: &labels}
 	created, _, err := c.gh.Issues.Create(ctx, owner, repo, req)
 	if err != nil {
 		return apiError("create the failure issue", err)
@@ -101,7 +107,7 @@ func (c *Client) findSRIssues(ctx context.Context, owner, repo string) ([]srIssu
 			} `json:"issues"`
 		} `json:"repository"`
 	}
-	vars := map[string]any{"owner": owner, "repo": repo, "filter": map[string]any{"labels": failLabels()}}
+	vars := map[string]any{varOwner: owner, varRepo: repo, "filter": map[string]any{"labels": failLabels()}}
 	if err := c.graphql(ctx, srIssuesQuery, vars, &data); err != nil {
 		return nil, err
 	}

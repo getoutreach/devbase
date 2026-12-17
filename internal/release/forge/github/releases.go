@@ -56,18 +56,18 @@ func (c *Client) CreateRelease(ctx context.Context, spec *forge.ReleaseSpec) (*f
 		return nil, c.err
 	}
 	req := &gh.RepositoryRelease{
-		TagName:         gh.Ptr(spec.Tag),
-		TargetCommitish: gh.Ptr(spec.Target),
-		Name:            gh.Ptr(spec.Name),
-		Body:            gh.Ptr(spec.Notes),
-		Prerelease:      gh.Ptr(spec.Prerelease),
-		MakeLatest:      gh.Ptr(makeLatest(spec.Latest)),
+		TagName:         new(spec.Tag),
+		TargetCommitish: new(spec.Target),
+		Name:            new(spec.Name),
+		Body:            new(spec.Notes),
+		Prerelease:      new(spec.Prerelease),
+		MakeLatest:      new(makeLatest(spec.Latest)),
 	}
 	if spec.Draft {
-		req.Draft = gh.Ptr(true)
+		req.Draft = new(true)
 	}
 	if spec.GenerateNotes {
-		req.GenerateReleaseNotes = gh.Ptr(true)
+		req.GenerateReleaseNotes = new(true)
 		if spec.Name == "" {
 			req.Name = nil
 		}
@@ -150,7 +150,7 @@ func (c *Client) PublishRelease(ctx context.Context, r *forge.Release, latest bo
 	if err != nil {
 		return nil, err
 	}
-	req := &gh.RepositoryRelease{Draft: gh.Ptr(false), MakeLatest: gh.Ptr(makeLatest(latest))}
+	req := &gh.RepositoryRelease{Draft: new(false), MakeLatest: new(makeLatest(latest))}
 	out, _, err := c.gh.Repositories.EditRelease(ctx, c.owner, c.repo, id, req)
 	if err != nil {
 		return nil, apiError("publish release "+r.Tag, err)
@@ -244,57 +244,64 @@ func makeLatest(latest bool) string {
 	return strconv.FormatBool(latest)
 }
 
+// The media types that several extensions share.
+const (
+	mimeOctetStream = "application/octet-stream"
+	mimeTextPlain   = "text/plain"
+	mimeJavaArchive = "application/java-archive"
+)
+
 // mimeTypes maps file extensions, in lowercase and without the dot, to
 // the content type that the mime package (version 4) gives for them.
 // It covers the files that releases usually have; mime.getType returns
 // null for "sha256", "tgz", "zst" and "whl", for example, so they get
-// "text/plain" as other unknown extensions do.
+// mimeTextPlain as other unknown extensions do.
 //
 //nolint:gochecknoglobals // Why: read-only lookup table.
 var mimeTypes = map[string]string{
 	"7z":   "application/x-7z-compressed",
 	"apk":  "application/vnd.android.package-archive",
 	"asc":  "application/pgp-keys",
-	"bin":  "application/octet-stream",
+	"bin":  mimeOctetStream,
 	"bz":   "application/x-bzip",
 	"bz2":  "application/x-bzip2",
 	"cdx":  "chemical/x-cdx",
 	"cer":  "application/pkix-cert",
-	"conf": "text/plain",
+	"conf": mimeTextPlain,
 	"crt":  "application/x-x509-ca-cert",
 	"crx":  "application/x-chrome-extension",
 	"csv":  "text/csv",
-	"deb":  "application/octet-stream",
-	"dll":  "application/octet-stream",
-	"dmg":  "application/octet-stream",
-	"ear":  "application/java-archive",
-	"exe":  "application/octet-stream",
+	"deb":  mimeOctetStream,
+	"dll":  mimeOctetStream,
+	"dmg":  mimeOctetStream,
+	"ear":  mimeJavaArchive,
+	"exe":  mimeOctetStream,
 	"gz":   "application/gzip",
 	"html": "text/html",
-	"img":  "application/octet-stream",
-	"ini":  "text/plain",
-	"iso":  "application/octet-stream",
-	"jar":  "application/java-archive",
+	"img":  mimeOctetStream,
+	"ini":  mimeTextPlain,
+	"iso":  mimeOctetStream,
+	"jar":  mimeJavaArchive,
 	"js":   "text/javascript",
 	"json": "application/json",
-	"log":  "text/plain",
+	"log":  mimeTextPlain,
 	"md":   "text/markdown",
-	"msi":  "application/octet-stream",
+	"msi":  mimeOctetStream,
 	"pdf":  "application/pdf",
 	"pem":  "application/x-x509-ca-cert",
-	"pkg":  "application/octet-stream",
+	"pkg":  mimeOctetStream,
 	"png":  "image/png",
 	"pub":  "application/x-mspublisher",
 	"rpm":  "application/x-redhat-package-manager",
 	"sh":   "application/x-sh",
 	"sig":  "application/pgp-signature",
-	"so":   "application/octet-stream",
+	"so":   mimeOctetStream,
 	"spdx": "text/spdx",
 	"svg":  "image/svg+xml",
 	"tar":  "application/x-tar",
 	"toml": "application/toml",
-	"txt":  "text/plain",
-	"war":  "application/java-archive",
+	"txt":  mimeTextPlain,
+	"war":  mimeJavaArchive,
 	"wasm": "application/wasm",
 	"xml":  "application/xml",
 	"xpi":  "application/x-xpinstall",
@@ -305,7 +312,7 @@ var mimeTypes = map[string]string{
 }
 
 // contentType returns the content type of a file name, as
-// `mime.getType(extname(fileName)) || "text/plain"` does in publish.js.
+// `mime.getType(extname(fileName)) || mimeTextPlain` does in publish.js.
 func contentType(name string) string {
 	ext := filepath.Ext(name)
 	// extname gives no extension for a name that starts with its only
@@ -316,5 +323,5 @@ func contentType(name string) string {
 	if t, ok := mimeTypes[strings.ToLower(strings.TrimPrefix(ext, "."))]; ok {
 		return t
 	}
-	return "text/plain"
+	return mimeTextPlain
 }
