@@ -46,7 +46,7 @@ func TestReleaseConfigConvert(t *testing.T) {
 	t.Chdir(dir)
 
 	var out bytes.Buffer
-	noToken := func() (string, error) { return "", errTest }
+	noToken := func(context.Context) (string, error) { return "", errTest }
 	root := &cli.Command{
 		Name: "devbase", Commands: []*cli.Command{newReleaseCommandWithTokenFinder(noToken)}, Writer: &out, ErrWriter: io.Discard,
 	}

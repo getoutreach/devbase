@@ -62,7 +62,7 @@ func newReleaseCommandWithTokenFinder(find tokenFinder) *cli.Command {
 		},
 		Before: func(ctx context.Context, c *cli.Command) (context.Context, error) {
 			// Before the masker, so that it hides the token too.
-			if err := exportGitHubToken(find); err != nil {
+			if err := exportGitHubToken(ctx, find); err != nil {
 				return ctx, err
 			}
 			masker = rlog.NewMasker(os.Environ())
