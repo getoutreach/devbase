@@ -6,7 +6,6 @@ package main
 
 import (
 	"context"
-	"os/exec"
 	"time"
 
 	"github.com/getoutreach/gobox/pkg/async"
@@ -20,7 +19,7 @@ import (
 
 // ensureRunningLocalizerWorks check if a localizer is already running, and if it is
 // ensure it's working properly (responding to pings). If it's not, remove the socket.
-func ensureRunningLocalizerWorks(ctx context.Context) error {
+func (r *runner) ensureRunningLocalizerWorks(ctx context.Context) error {
 	log.Info().Msg("Ensuring existing localizer is actually running")
 	ctx, cancel := context.WithTimeout(ctx, time.Second*10)
 	defer cancel()
@@ -41,14 +40,13 @@ func ensureRunningLocalizerWorks(ctx context.Context) error {
 	}
 
 	// not responding to pings, or failed to connect, remove the socket
-	//nolint:gosec // Why: We're OK with this. It's a constant.
-	return osStdInOutErr(exec.CommandContext(ctx, "sudo", "rm", "-f", localizer.Socket)).Run()
+	return osStdInOutErr(r.ex.CommandContext(ctx, "sudo", "rm", "-f", localizer.Socket)).Run()
 }
 
 // runLocalizer runs localizer for devenv.
-func runLocalizer(ctx context.Context) (cleanup func(context.Context), err error) {
+func (r *runner) runLocalizer(ctx context.Context) (cleanup func(context.Context), err error) {
 	if localizer.IsRunning() {
-		if err := ensureRunningLocalizerWorks(ctx); err != nil {
+		if err := r.ensureRunningLocalizerWorks(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -56,12 +54,12 @@ func runLocalizer(ctx context.Context) (cleanup func(context.Context), err error
 	if !localizer.IsRunning() {
 		// Preemptively ask for sudo to prevent input mangling with o.LocalApps
 		log.Info().Msg("You may get a sudo prompt so localizer can create tunnels")
-		if err := osStdInOutErr(exec.CommandContext(ctx, "sudo", "true")).Run(); err != nil {
+		if err := osStdInOutErr(r.ex.CommandContext(ctx, "sudo", "true")).Run(); err != nil {
 			log.Fatal().Err(err).Msg("Failed to get root permissions")
 		}
 
 		log.Info().Msg("Starting devenv tunnel")
-		devenv, err := newDevenvCmd(ctx, "tunnel")
+		devenv, err := r.newDevenvCmd(ctx, "tunnel")
 		if err != nil {
 			log.Fatal().Err(err).Msg("Failed to create devenv tunnel command")
 		}
