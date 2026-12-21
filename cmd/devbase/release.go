@@ -45,7 +45,7 @@ func distFlag() *cli.StringFlag {
 // The output and the errors of the subcommands have the secrets of the
 // environment masked, as semantic-release masks its output.
 func newReleaseCommand() *cli.Command {
-	return newReleaseCommandWithTokenFinder(findGitHubToken)
+	return newReleaseCommandWithTokenFinder(findMachineGitHubToken)
 }
 
 // newReleaseCommandWithTokenFinder is newReleaseCommand with the lookup

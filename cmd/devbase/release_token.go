@@ -10,6 +10,7 @@ import (
 	"os"
 
 	githubauth "github.com/getoutreach/gobox/pkg/cli/github"
+	"github.com/getoutreach/gobox/pkg/exec"
 )
 
 // skipValidateAuthEnv is the variable that stops gobox from running
@@ -42,11 +43,17 @@ func exportGitHubToken(find tokenFinder) error {
 	return nil
 }
 
+// findMachineGitHubToken is the tokenFinder of the release command. It
+// finds the token with the real commands.
+func findMachineGitHubToken() (string, error) {
+	return findGitHubToken(exec.NewRealExec())
+}
+
 // findGitHubToken returns the token of the GitHub login of the machine,
 // as the other Outreach tools find it: the file ~/.outreach/github.token,
-// or the login of gh. A release command must not ask for input, so it
-// does not let gobox start "gh auth login".
-func findGitHubToken() (string, error) {
+// or the login of gh, which ex finds and runs. A release command must not
+// ask for input, so it does not let gobox start "gh auth login".
+func findGitHubToken(ex exec.Exec) (string, error) {
 	prev, had := os.LookupEnv(skipValidateAuthEnv)
 	if err := os.Setenv(skipValidateAuthEnv, "true"); err != nil {
 		return "", fmt.Errorf("set %s: %w", skipValidateAuthEnv, err)
@@ -59,6 +66,6 @@ func findGitHubToken() (string, error) {
 		}
 	}()
 
-	token, err := githubauth.GetToken()
+	token, err := githubauth.GetTokenWith(ex)
 	return string(token), err
 }

@@ -5,10 +5,14 @@
 package main
 
 import (
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/getoutreach/gobox/pkg/exec"
+	"github.com/getoutreach/gobox/pkg/exec/execstub"
 	"gotest.tools/v3/assert"
 )
 
@@ -85,29 +89,59 @@ func TestExportGitHubToken(t *testing.T) {
 	}
 }
 
+// notFound is the error of LookPath for a missing executable.
+func notFound(name string) error {
+	return &exec.Error{Name: name, Err: exec.ErrNotFound}
+}
+
 func TestFindGitHubToken(t *testing.T) {
 	isolateTokenEnv(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	// With no gh or mise on the PATH, only the file can give a token.
-	t.Setenv("PATH", t.TempDir())
 	t.Setenv(skipValidateAuthEnv, "keep")
 
-	_, err := findGitHubToken()
-	assert.Assert(t, err != nil, "no token on the machine")
+	// Without a file, a login of gh gives the token. gobox must not start
+	// "gh auth login", so the variable is true while gh runs.
+	var during string
+	stubs := execstub.NewStubs(t)
+	stubs.RegisterLookPathError("mise", notFound("mise"))
+	stubs.RegisterLookPath("gh", "/usr/bin/gh")
+	stubs.Register(execstub.Exact("/usr/bin/gh", "auth", "token"), execstub.Result{
+		Stdout: "ghp_from_gh\n",
+		Func: func(context.Context, *exec.Cmd, io.Reader, io.Writer, io.Writer) error {
+			during = os.Getenv(skipValidateAuthEnv)
+			return nil
+		},
+	})
+	token, err := findGitHubToken(stubs)
+	assert.NilError(t, err)
+	assert.Equal(t, token, "ghp_from_gh")
+	assert.Equal(t, during, "true")
 	assert.Equal(t, os.Getenv(skipValidateAuthEnv), "keep")
 
+	// The file comes before gh, which is not run.
 	assert.NilError(t, os.MkdirAll(filepath.Join(home, ".outreach"), 0o700))
 	assert.NilError(t, os.WriteFile(filepath.Join(home, ".outreach", "github.token"), []byte("ghp_file\n"), 0o600))
-	token, err := findGitHubToken()
+	token, err = findGitHubToken(execstub.NewStubs(t))
 	assert.NilError(t, err)
 	assert.Equal(t, token, "ghp_file")
 	assert.Equal(t, os.Getenv(skipValidateAuthEnv), "keep")
+}
+
+func TestFindGitHubTokenNoToken(t *testing.T) {
+	isolateTokenEnv(t)
+	t.Setenv("HOME", t.TempDir())
+	// t.Setenv restores the variable when the test ends.
+	t.Setenv(skipValidateAuthEnv, "")
+	assert.NilError(t, os.Unsetenv(skipValidateAuthEnv))
+
+	stubs := execstub.NewStubs(t)
+	stubs.RegisterLookPathError("mise", notFound("mise"))
+	stubs.RegisterLookPathError("gh", notFound("gh"))
+	_, err := findGitHubToken(stubs)
+	assert.Assert(t, err != nil, "no token on the machine")
 
 	// The variable is removed again when it was not set before.
-	assert.NilError(t, os.Unsetenv(skipValidateAuthEnv))
-	_, err = findGitHubToken()
-	assert.NilError(t, err)
 	_, set := os.LookupEnv(skipValidateAuthEnv)
 	assert.Assert(t, !set)
 }
