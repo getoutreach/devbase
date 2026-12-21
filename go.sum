@@ -101,8 +101,8 @@ github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeO
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/fynelabs/selfupdate v0.2.1 h1:jaU85o1tnzsyICg29YfQurQPlMV4oSHLmomFIGatsgk=
 github.com/fynelabs/selfupdate v0.2.1/go.mod h1:V2z7H295LzTph5mYBnm3EDRN+oKf7G2VU5B0pc77jdw=
-github.com/getoutreach/gobox v1.126.2-0.20261221172605-88edcabdedad h1:eamATfiXb8L07t3ALS84oFdBy/HAPGhyLKVt28Szx1A=
-github.com/getoutreach/gobox v1.126.2-0.20261221172605-88edcabdedad/go.mod h1:jle+YhIaIer+9uWCP2PLRuhCczdSWhP+svIzT1IQtWA=
+github.com/getoutreach/gobox v1.126.2-0.20261221180504-8d3ca76021b1 h1:zKcMRnK3B7lv8z8wYcPPtWe6OIkRxX2+kbqCwvZ3THM=
+github.com/getoutreach/gobox v1.126.2-0.20261221180504-8d3ca76021b1/go.mod h1:jle+YhIaIer+9uWCP2PLRuhCczdSWhP+svIzT1IQtWA=
 github.com/getoutreach/localizer v1.15.19 h1:zhSKF7l7SmJxFfBdoW53ivWlPbJxxNz6odr/N8kGk58=
 github.com/getoutreach/localizer v1.15.19/go.mod h1:PMcXGjVtc1O5svsn5sggcPytr5bZ+8UkObOAo7oPaF0=
 github.com/getoutreach/stencil v1.47.1 h1:eSGXvwzklFsfg1EKmEQ/iUoB/UC2edFqM4AHkb6LP/E=
