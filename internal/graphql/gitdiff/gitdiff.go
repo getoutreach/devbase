@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/getoutreach/gobox/pkg/exec"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
@@ -57,6 +58,11 @@ var errNoCommonAncestor = errors.New("no common ancestor")
 // credentials of the clone. See ErrMissingObject and ErrShallowClone for
 // the errors.
 func MergeBaseFiles(ctx context.Context, dir, base string, files []string) (map[string]string, error) {
+	return mergeBaseFiles(ctx, exec.NewRealExec(), dir, base, files)
+}
+
+// mergeBaseFiles is MergeBaseFiles with the exec.Exec that runs git given.
+func mergeBaseFiles(ctx context.Context, ex exec.Exec, dir, base string, files []string) (map[string]string, error) {
 	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true})
 	if err != nil {
 		return nil, fmt.Errorf("open git repository containing %s: %w", dir, err)
@@ -76,7 +82,7 @@ func MergeBaseFiles(ctx context.Context, dir, base string, files []string) (map[
 		return nil, err
 	}
 
-	return readFiles(ctx, mergeBase, root, dir, originGoGitRemote(repo), files)
+	return readFiles(ctx, ex, mergeBase, root, dir, originGoGitRemote(repo), files)
 }
 
 // checkNotShallow returns ErrShallowClone if repo has any shallow
@@ -142,7 +148,7 @@ func repoRoot(repo *git.Repository) (string, error) {
 // A blob that is missing from the object store is fetched (see
 // blobFetcher).
 func readFiles(
-	ctx context.Context, mergeBase *object.Commit, root, dir string, remote *goGitRemote, files []string,
+	ctx context.Context, ex exec.Exec, mergeBase *object.Commit, root, dir string, remote *goGitRemote, files []string,
 ) (map[string]string, error) {
 	// The tree can be missing in a treeless clone, so do not load it when there is nothing to read.
 	if len(files) == 0 {
@@ -168,7 +174,7 @@ func readFiles(
 		return nil, fmt.Errorf("read the tree of the merge-base commit: %w", err)
 	}
 
-	fetcher := &blobFetcher{root: realRoot, remote: remote}
+	fetcher := &blobFetcher{root: realRoot, ex: ex, remote: remote}
 	contents := make(map[string]string, len(files))
 	for _, file := range files {
 		absPath := file

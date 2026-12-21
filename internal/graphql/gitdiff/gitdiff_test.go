@@ -9,12 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/getoutreach/gobox/pkg/exec"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
@@ -357,7 +357,7 @@ func missingBlobOfCheckout(t *testing.T) plumbing.Hash {
 func TestBlobViaGitFetchesFromTheRemote(t *testing.T) {
 	missing := missingBlobOfCheckout(t)
 
-	content, err := blobViaGit(t.Context(), ".", missing)
+	content, err := blobViaGit(t.Context(), exec.NewRealExec(), ".", missing)
 	url, _ := gitOutput(t, ".", "config", "--get", "remote.origin.url")
 	assert.NilError(t, err, "git could not fetch the blob from a remote that uses %s", remoteKind(url))
 	assert.Equal(t, blobHash(content), missing.String())

@@ -10,9 +10,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"time"
 
+	"github.com/getoutreach/gobox/pkg/exec"
 	"github.com/go-git/go-git/v5/plumbing"
 )
 
@@ -27,6 +27,8 @@ const gitWaitDelay = 2 * time.Second
 // blobFetcher fetches blobs that are missing from the repository at root, as in a partial clone.
 type blobFetcher struct {
 	root string
+	// ex runs git.
+	ex exec.Exec
 	// remote is nil when go-git is not used.
 	remote *goGitRemote
 	// goGitFailed makes the next blobs skip go-git, because the cause of a failure, such as
@@ -46,7 +48,7 @@ func (f *blobFetcher) fetch(ctx context.Context, hash plumbing.Hash) (string, er
 		f.goGitFailed = true
 	}
 
-	content, err := blobViaGit(ctx, f.root, hash)
+	content, err := blobViaGit(ctx, f.ex, f.root, hash)
 	if err != nil && ctx.Err() != nil {
 		return "", fmt.Errorf("fetch the blob %s: %w", hash, ctx.Err())
 	}
@@ -59,12 +61,12 @@ func (f *blobFetcher) fetch(ctx context.Context, hash plumbing.Hash) (string, er
 // blob from the remote that the clone came from, with the credentials and configuration of the
 // clone. The git output is not part of the error, because a failed fetch can print the URL of the
 // remote with its credentials.
-func blobViaGit(ctx context.Context, root string, hash plumbing.Hash) (string, error) {
+func blobViaGit(ctx context.Context, ex exec.Exec, root string, hash plumbing.Hash) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, blobFetchTimeout)
 	defer cancel()
 
 	var stdout bytes.Buffer
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "cat-file", "blob", hash.String())
+	cmd := ex.CommandContext(ctx, "git", "-C", root, "cat-file", "blob", hash.String())
 	// A fetch that needs credentials must fail, not wait for a password on the terminal.
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	cmd.Stdout = &stdout
