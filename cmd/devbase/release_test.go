@@ -46,7 +46,10 @@ func TestReleaseConfigConvert(t *testing.T) {
 	t.Chdir(dir)
 
 	var out bytes.Buffer
-	root := &cli.Command{Name: "devbase", Commands: []*cli.Command{newReleaseCommand()}, Writer: &out, ErrWriter: io.Discard}
+	noToken := func() (string, error) { return "", errTest }
+	root := &cli.Command{
+		Name: "devbase", Commands: []*cli.Command{newReleaseCommandWithTokenFinder(noToken)}, Writer: &out, ErrWriter: io.Discard,
+	}
 	assert.NilError(t, root.Run(context.Background(), []string{"devbase", "release", "config", "convert"}))
 	// The rules are the default rules of semantic-release, not of the section.
 	assert.Equal(t, out.String(), "release:\n  branches:\n    - name: main\n  allowMajorVersions: true\n  rules: []\n")

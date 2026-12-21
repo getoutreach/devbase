@@ -45,6 +45,13 @@ func distFlag() *cli.StringFlag {
 // The output and the errors of the subcommands have the secrets of the
 // environment masked, as semantic-release masks its output.
 func newReleaseCommand() *cli.Command {
+	return newReleaseCommandWithTokenFinder(findGitHubToken)
+}
+
+// newReleaseCommandWithTokenFinder is newReleaseCommand with the lookup
+// of a token that the environment lacks given, so that tests do not run
+// gh.
+func newReleaseCommandWithTokenFinder(find tokenFinder) *cli.Command {
 	// Before sets masker, so that other devbase commands do not build it.
 	var masker *rlog.Masker
 	cmd := &cli.Command{
@@ -54,6 +61,10 @@ func newReleaseCommand() *cli.Command {
 			&cli.BoolFlag{Name: "debug", Usage: "Print each git and go command and each forge HTTP request"},
 		},
 		Before: func(ctx context.Context, c *cli.Command) (context.Context, error) {
+			// Before the masker, so that it hides the token too.
+			if err := exportGitHubToken(find); err != nil {
+				return ctx, err
+			}
 			masker = rlog.NewMasker(os.Environ())
 			root := c.Root()
 			root.Writer, root.ErrWriter = masker.Writer(root.Writer), masker.Writer(root.ErrWriter)
