@@ -2,7 +2,7 @@
 
 // Description: This file contains the code to run localizer for devenv
 
-package main
+package e2e
 
 import (
 	"context"

@@ -2,7 +2,7 @@
 
 // Description: Tests for how the e2e runner finds and runs devenv and its other commands.
 
-package main
+package e2e
 
 import (
 	"testing"
