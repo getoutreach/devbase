@@ -92,9 +92,20 @@ func TestIsDevenvProvisioned(t *testing.T) {
 			stubs.RegisterLookPath("devenv", "/bin/devenv")
 			stubs.Register(execstub.Exact("/bin/devenv", "--skip-update", "status"), execstub.Result{ExitCode: tt.code})
 
-			assert.Equal(t, (&runner{ex: stubs}).isDevenvProvisioned(t.Context()), tt.want)
+			got, err := (&runner{ex: stubs}).isDevenvProvisioned(t.Context())
+			assert.NilError(t, err)
+			assert.Equal(t, got, tt.want)
 		})
 	}
+}
+
+func TestIsDevenvProvisionedNoDevenv(t *testing.T) {
+	stubs := execstub.NewStubs(t)
+	stubs.RegisterLookPathError("devenv", devenvNotFound())
+	stubs.Register(execstub.Exact("mise", "which", "devenv"), execstub.Result{ExitCode: 1})
+
+	_, err := (&runner{ex: stubs}).isDevenvProvisioned(t.Context())
+	assert.ErrorContains(t, err, "Failed to create devenv status command")
 }
 
 func TestRunDevconfig(t *testing.T) {

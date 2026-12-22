@@ -18,5 +18,7 @@ func main() {
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr})
 
-	e2e.Run(context.Background(), exec.NewRealExec())
+	if err := e2e.Run(context.Background(), exec.NewRealExec(), e2e.OptionsFromEnv()); err != nil {
+		log.Fatal().Err(err).Msg("Failed to run the e2e tests")
+	}
 }

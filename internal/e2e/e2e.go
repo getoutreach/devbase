@@ -2,14 +2,13 @@
 
 // Description: This is the e2e runner for the devenv.
 
-// TODO(george-e-shaw-iv): Remove all calls to log.Fatal with graceful exits in mind.
-
 // Package e2e runs the end-to-end tests of a repository against a devenv.
 package e2e
 
 import (
 	"context"
 	"encoding/xml"
+	"fmt"
 	"go/build"
 	"os"
 	"path/filepath"
@@ -24,6 +23,7 @@ import (
 	"github.com/getoutreach/gobox/pkg/set"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/sync/errgroup"
 )
 
 // flagship is the name of the flagship.
@@ -31,6 +31,10 @@ const flagship = "flagship"
 
 // junitTestResultPath path to test results after we run (devenv apps e2e).
 const junitTestResultPath = "./bin/unit-tests.xml"
+
+// postDeployScript is the script that the e2e runner runs after it deploys
+// the application, when the repository has it.
+const postDeployScript = "scripts/devenv/post-e2e-deploy.sh"
 
 // devenvAlreadyExists contains message when devenv exists.
 const devenvAlreadyExists = "Re-using existing cluster, this may lead to a non-reproducible failure/success. " +
@@ -55,6 +59,9 @@ type runner struct {
 	// ex runs the commands.
 	ex exec.Exec
 
+	// opts has the settings of the run.
+	opts Options
+
 	// mu guards devenvPath.
 	mu sync.Mutex
 
@@ -62,11 +69,11 @@ type runner struct {
 	devenvPath string
 }
 
-// BuildDependenciesList builds a list of dependencies by cloning them
+// buildDependenciesList builds a list of dependencies by cloning them
 // and appending them to the list. Deduplication is done and returned
 // is a flat list of all of the dependencies of the initial root
 // application who's dependency list was provided.
-func BuildDependenciesList(ctx context.Context, conf *box.Config) ([]string, error) {
+func buildDependenciesList(ctx context.Context, conf *box.Config) ([]string, error) {
 	deps := make(set.Set[string])
 
 	dc, err := config.FromFile("devenv.yaml")
@@ -162,7 +169,7 @@ func (r *runner) provisionNew(ctx context.Context, target string) error {
 	devenv.Run()
 
 	if err := r.runDevenvPassthrough(ctx, "provision", "--snapshot-target", target); err != nil {
-		log.Fatal().Err(err).Msg("Failed to provision devenv")
+		return errors.Wrap(err, "Failed to provision devenv")
 	}
 
 	return nil
@@ -233,13 +240,14 @@ func shouldRunE2ETests() (bool, error) {
 
 // runE2ETestsUsingDevspace uses devspace and binary sync to deploy application. There's no devconfig and docker build.
 func (r *runner) runE2ETestsUsingDevspace(ctx context.Context, conf *box.Config) error {
-	if r.isDevenvProvisioned(ctx) {
+	provisioned, err := r.isDevenvProvisioned(ctx)
+	if err != nil {
+		return err
+	}
+	if provisioned {
 		log.Info().Msgf(devenvAlreadyExists)
-	} else {
-		err := r.provisionDevenv(ctx, conf)
-		if err != nil {
-			return err
-		}
+	} else if err := r.provisionDevenv(ctx, conf); err != nil {
+		return err
 	}
 
 	serviceName, err := config.ReadServiceName()
@@ -247,28 +255,27 @@ func (r *runner) runE2ETestsUsingDevspace(ctx context.Context, conf *box.Config)
 		return err
 	}
 
-	var wg sync.WaitGroup
-
-	wg.Go(func() {
+	// A failure of the build or of the deploy stops the other one.
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
 		log.Info().Msg("Building binaries for devspace pod")
-		if err := osStdInOutErr(r.ex.CommandContext(ctx, "make", "devspace")).Run(); err != nil {
-			log.Error().Err(err).Msg("Error when building for devspace")
-			panic(err)
-		}
+		return errors.Wrap(
+			osStdInOutErr(r.ex.CommandContext(gctx, "make", "devspace")).Run(), "Error when building for devspace")
 	})
-
-	log.Info().Msgf("Deploying latest stable version of %s application into cluster together with dependencies", serviceName)
-	if err := r.runDevenvPassthrough(ctx, "apps", "deploy", "--with-deps", serviceName); err != nil {
-		return errors.Wrapf(err, "Failed to deploy %s into devenv", serviceName)
+	g.Go(func() error {
+		log.Info().Msgf("Deploying latest stable version of %s application into cluster together with dependencies", serviceName)
+		return errors.Wrapf(r.runDevenvPassthrough(gctx, "apps", "deploy", "--with-deps", serviceName),
+			"Failed to deploy %s into devenv", serviceName)
+	})
+	if err := g.Wait(); err != nil {
+		return err
 	}
-
-	wg.Wait()
 
 	log.Info().Msg("Starting devspace pod and running e2e tests")
 	if err := r.runDevenvPassthrough(ctx, "apps", "e2e", "--sync-binaries", "."); err != nil {
-		return errors.Wrapf(err, "Failed to deploy %s into devenv", serviceName)
+		return errors.Wrapf(err, "Failed to run the e2e tests of %s in devenv", serviceName)
 	}
-	if runningInCI() {
+	if r.opts.CI {
 		// Copy junit report to place where CircleCi expects it
 		if err := osStdInOutErr(r.ex.CommandContext(ctx, "cp", junitTestResultPath, "/tmp/test-results/")).Run(); err != nil {
 			return errors.Wrap(err, "Unable to copy tests results to CircleCI artifact path")
@@ -308,21 +315,20 @@ func parseResultFromJunitReport() (bool, error) {
 
 // Run provisions a devenv when needed and runs the end-to-end tests of
 // the repository in the current directory. It runs its commands with ex.
-func Run(ctx context.Context, ex exec.Exec) { //nolint:funlen,gocyclo // Why: there are no reusable parts to extract
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	r := &runner{ex: ex}
-
+func Run(ctx context.Context, ex exec.Exec, opts Options) error {
 	conf, err := box.EnsureBoxWithOptions(ctx)
 	if err != nil {
-		//nolint:gocritic // Why: We're OK with this.
-		log.Fatal().Err(err).Msg("Failed to load box config")
+		return fmt.Errorf("load box config: %w", err)
 	}
 
+	return (&runner{ex: ex, opts: opts}).run(ctx, conf)
+}
+
+// run runs the end-to-end tests of the repository in the current directory.
+func (r *runner) run(ctx context.Context, conf *box.Config) error {
 	if conf.DeveloperEnvironmentConfig.VaultConfig.Enabled {
 		vaultAddr := conf.DeveloperEnvironmentConfig.VaultConfig.Address
-		if runningInCI() {
+		if r.opts.CI {
 			vaultAddr = conf.DeveloperEnvironmentConfig.VaultConfig.AddressCI
 		}
 		log.Info().Str("vault-addr", vaultAddr).Msg("Set Vault Address")
@@ -332,21 +338,18 @@ func Run(ctx context.Context, ex exec.Exec) { //nolint:funlen,gocyclo // Why: th
 	// No or_e2e build tags were found.
 	runE2ETests, err := shouldRunE2ETests()
 	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to determine if e2e tests should be run")
+		return fmt.Errorf("determine if e2e tests should be run: %w", err)
 	}
 	if !runE2ETests {
 		log.Info().Msg("found no occurrences of or_e2e build tags, skipping e2e tests")
-		return
+		return nil
 	}
 
-	// USE_DEVSPACE env var is used to onboard in cluster run of e2e tests using devspace
-	useDevspace := os.Getenv("USE_DEVSPACE") == "true" //nolint:goconst // Why: true == true
-	if useDevspace {
-		err := r.runE2ETestsUsingDevspace(ctx, conf)
-		if err != nil {
-			log.Fatal().Err(err).Msgf("Error in running e2e tests using devspace")
+	if r.opts.UseDevspace {
+		if err := r.runE2ETestsUsingDevspace(ctx, conf); err != nil {
+			return fmt.Errorf("run e2e tests using devspace: %w", err)
 		}
-		return
+		return nil
 	}
 
 	log.Info().Msg("Building dependency tree")
@@ -355,105 +358,35 @@ func Run(ctx context.Context, ex exec.Exec) { //nolint:funlen,gocyclo // Why: th
 	// warn the user their test is no longer potentially reproducible.
 	// Allow skipping provision, this is generally only useful for the devenv
 	// which uses this framework -- but provisions itself.
-	if os.Getenv("SKIP_DEVENV_PROVISION") != "true" {
-		if !r.isDevenvProvisioned(ctx) {
-			var wg sync.WaitGroup
-			dockerBuilt := false
-			wg.Add(1)
-
-			// Build docker sooner and out of critical path to speed things up.
-			// Docker build in devenv apps deploy . will be superfast then.
-			go func(wg *sync.WaitGroup) {
-				defer wg.Done()
-				log.Info().Msg("Starting early docker build")
-				if err := r.ex.CommandContext(ctx, "mise", "run", "docker:build").Run(); err != nil {
-					log.Warn().Err(err).Msg("Error when running early docker build")
-				} else {
-					log.Info().Msg("Early docker build finished successfully")
-				}
-				dockerBuilt = true
-			}(&wg)
-
-			err := r.provisionDevenv(ctx, conf)
-			if err != nil {
-				log.Fatal().Err(err).Msg("Failed to provision devenv")
-				return
-			}
-
-			if !dockerBuilt {
-				log.Info().Msg("Waiting for docker build to finish")
-			}
-
-			wg.Wait() // To ensure that docker build is finished
-		} else {
-			log.Info().
-				Msg(devenvAlreadyExists)
+	if !r.opts.SkipDevenvProvision {
+		if err := r.provisionDevenvIfMissing(ctx, conf); err != nil {
+			return err
 		}
 	}
 
 	dc, err := config.FromFile("devenv.yaml")
 	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to parse devenv.yaml, cannot run e2e tests for this repo")
+		return fmt.Errorf("parse devenv.yaml, cannot run e2e tests for this repo: %w", err)
 	}
 
-	var wg sync.WaitGroup
-	requireDevconfigAfterDeploy := os.Getenv("REQUIRE_DEVCONFIG_AFTER_DEPLOY") == "true"
-
-	if !requireDevconfigAfterDeploy {
-		wg.Add(1)
-		go func(wg *sync.WaitGroup) {
-			defer wg.Done()
-			log.Info().Msg("Running devconfig in background")
-			if err := r.runDevconfig(ctx); err != nil {
-				// Call cancel to hopefully communicate a signal back to other currently running commands to stop
-				// doing what they're doing. If we just exit (implicitly via log.Fatal) they likely will continue
-				// running.
-				cancel()
-
-				log.Fatal().Err(err).Msg("failed to run devconfig")
-			}
-			log.Info().Msg("Running devconfig in background finished")
-		}(&wg)
-	}
-
-	if dc.Service {
-		log.Info().Msg("Deploying current application into cluster")
-		if err := r.runDevenvPassthrough(ctx, "apps", "deploy", "--with-deps", "."); err != nil {
-			log.Fatal().Err(err).Msg("Failed to deploy current application into devenv")
-		}
-	} else {
-		// we want to build CLI application so that E2E tests can invoke it
-		log.Info().Msg("Building application")
-		if err := r.ex.CommandContext(ctx, "make", "build").Run(); err != nil {
-			log.Fatal().Err(err).Msg("Error building application")
-		} else {
-			log.Info().Msg("Build done")
-		}
-	}
-
-	if requireDevconfigAfterDeploy {
-		log.Info().Msg("Running devconfig")
-		if err := r.runDevconfig(ctx); err != nil {
-			log.Fatal().Err(err).Msg("failed to run devconfig")
-		}
-	} else {
-		wg.Wait() // Ensure that devconfig is done
+	if err := r.deployAndConfigure(ctx, dc); err != nil {
+		return err
 	}
 
 	// If the post-deploy script for e2e exists, run it.
-	if _, err := os.Stat("scripts/devenv/post-e2e-deploy.sh"); err == nil {
-		log.Info().Msg("Running scripts/devenv/post-e2e-deploy.sh")
+	if _, err := os.Stat(postDeployScript); err == nil {
+		log.Info().Msgf("Running %s", postDeployScript)
 
-		if err := osStdInOutErr(r.ex.CommandContext(ctx, "scripts/devenv/post-e2e-deploy.sh")).Run(); err != nil {
-			log.Fatal().Err(err).Msg("Failed to run scripts/devenv/post-e2e-deploy.sh")
+		if err := osStdInOutErr(r.ex.CommandContext(ctx, postDeployScript)).Run(); err != nil {
+			return fmt.Errorf("run %s: %w", postDeployScript, err)
 		}
 	}
 
 	// Allow users to opt out of running localizer
-	if os.Getenv("SKIP_LOCALIZER") != "true" {
+	if !r.opts.SkipLocalizer {
 		closer, err := r.runLocalizer(ctx)
 		if err != nil {
-			log.Fatal().Err(err).Msg("Failed to run localizer")
+			return fmt.Errorf("run localizer: %w", err)
 		}
 		defer closer(ctx)
 	}
@@ -461,21 +394,103 @@ func Run(ctx context.Context, ex exec.Exec) { //nolint:funlen,gocyclo // Why: th
 	log.Info().Msg("Running e2e tests")
 	os.Setenv("TEST_TAGS", "or_test,or_e2e")
 	if err := osStdInOutErr(r.ex.CommandContext(ctx, "./.bootstrap/shell/test.sh")).Run(); err != nil {
-		log.Fatal().Err(err).Msg("E2E tests failed, or failed to run")
+		return fmt.Errorf("e2e tests failed, or failed to run: %w", err)
 	}
+
+	return nil
+}
+
+// provisionDevenvIfMissing provisions a devenv, unless one exists. It builds
+// the docker image of the application while the devenv is provisioned.
+func (r *runner) provisionDevenvIfMissing(ctx context.Context, conf *box.Config) error {
+	provisioned, err := r.isDevenvProvisioned(ctx)
+	if err != nil {
+		return err
+	}
+	if provisioned {
+		log.Info().Msg(devenvAlreadyExists)
+		return nil
+	}
+
+	// A failure to provision stops the docker build.
+	g, gctx := errgroup.WithContext(ctx)
+
+	// Build docker sooner and out of critical path to speed things up.
+	// Docker build in devenv apps deploy . will be superfast then.
+	g.Go(func() error {
+		log.Info().Msg("Starting early docker build")
+		if err := r.ex.CommandContext(gctx, "mise", "run", "docker:build").Run(); err != nil {
+			log.Warn().Err(err).Msg("Error when running early docker build")
+		} else {
+			log.Info().Msg("Early docker build finished successfully")
+		}
+		return nil
+	})
+	g.Go(func() error { return r.provisionDevenv(gctx, conf) })
+
+	return g.Wait()
+}
+
+// deployAndConfigure deploys the application into the devenv, or builds it
+// when it is not a service, and runs devconfig.
+func (r *runner) deployAndConfigure(ctx context.Context, dc *config.Devenv) error {
+	// A failure of one of the commands stops the others.
+	g, gctx := errgroup.WithContext(ctx)
+
+	if !r.opts.RequireDevconfigAfterDeploy {
+		g.Go(func() error {
+			log.Info().Msg("Running devconfig in background")
+			if err := r.runDevconfig(gctx); err != nil {
+				return fmt.Errorf("run devconfig: %w", err)
+			}
+			log.Info().Msg("Running devconfig in background finished")
+			return nil
+		})
+	}
+
+	g.Go(func() error {
+		if dc.Service {
+			log.Info().Msg("Deploying current application into cluster")
+			if err := r.runDevenvPassthrough(gctx, "apps", "deploy", "--with-deps", "."); err != nil {
+				return fmt.Errorf("deploy current application into devenv: %w", err)
+			}
+			return nil
+		}
+
+		// we want to build CLI application so that E2E tests can invoke it
+		log.Info().Msg("Building application")
+		if err := r.ex.CommandContext(gctx, "make", "build").Run(); err != nil {
+			return fmt.Errorf("build application: %w", err)
+		}
+		log.Info().Msg("Build done")
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return err
+	}
+
+	if r.opts.RequireDevconfigAfterDeploy {
+		log.Info().Msg("Running devconfig")
+		if err := r.runDevconfig(ctx); err != nil {
+			return fmt.Errorf("run devconfig: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // provisionDevenv provisions devenv in correct target based on application dependencies.
 func (r *runner) provisionDevenv(ctx context.Context, conf *box.Config) error {
-	deps, err := BuildDependenciesList(ctx, conf)
+	deps, err := buildDependenciesList(ctx, conf)
 	if err != nil {
 		return errors.Wrap(err, "Failed to build dependency tree")
 	}
 
 	// TODO(jaredallard): outreach specific code
 	target := "base"
-	if os.Getenv("PROVISION_TARGET") != "" {
-		target = os.Getenv("PROVISION_TARGET")
+	if r.opts.ProvisionTarget != "" {
+		target = r.opts.ProvisionTarget
 	} else if slices.Contains(deps, "outreach") {
 		target = flagship
 	}
@@ -488,16 +503,14 @@ func (r *runner) provisionDevenv(ctx context.Context, conf *box.Config) error {
 	return nil
 }
 
-func (r *runner) isDevenvProvisioned(ctx context.Context) bool {
+// isDevenvProvisioned returns whether a devenv exists. It returns an error
+// when it cannot run devenv.
+func (r *runner) isDevenvProvisioned(ctx context.Context) (bool, error) {
 	devenv, err := r.newDevenvCmd(ctx, "status")
 	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to create devenv status command")
+		return false, errors.Wrap(err, "Failed to create devenv status command")
 	}
-	return devenv.Run() == nil
-}
-
-func runningInCI() bool {
-	return os.Getenv("CI") == "true"
+	return devenv.Run() == nil, nil
 }
 
 // findDevenv finds the path to the devenv binary, via mise or PATH.
