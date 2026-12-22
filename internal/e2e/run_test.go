@@ -194,7 +194,7 @@ func TestRunErrors(t *testing.T) {
 				fails(s, "make", "build")
 				s.RegisterAnyTimes(execstub.Exact("./scripts/shell-wrapper.sh", "devconfig.sh"), block)
 			},
-			wantErr: "build application",
+			wantErr: "Error building application",
 		},
 		{
 			name: "devconfig fails and stops the deploy",
@@ -203,7 +203,7 @@ func TestRunErrors(t *testing.T) {
 				fails(s, "./scripts/shell-wrapper.sh", "devconfig.sh")
 				s.RegisterAnyTimes(execstub.Exact("make", "build"), block)
 			},
-			wantErr: "run devconfig: it failed",
+			wantErr: "Failed to run devconfig: it failed",
 		},
 		{
 			name: "the deploy fails and stops devconfig",
@@ -213,7 +213,7 @@ func TestRunErrors(t *testing.T) {
 				fails(s, devenvBin, "--skip-update", "apps", "deploy", "--with-deps", ".")
 				s.RegisterAnyTimes(execstub.Exact("./scripts/shell-wrapper.sh", "devconfig.sh"), block)
 			},
-			wantErr: "deploy current application into devenv",
+			wantErr: "Failed to deploy current application into devenv",
 		},
 		{
 			name:                        "devconfig after the deploy fails",
@@ -223,7 +223,7 @@ func TestRunErrors(t *testing.T) {
 				ok(s, "make", "build")
 				fails(s, "./scripts/shell-wrapper.sh", "devconfig.sh")
 			},
-			wantErr: "run devconfig: it failed",
+			wantErr: "Failed to run devconfig: it failed",
 		},
 		{
 			name:       "the post-deploy script fails",
@@ -234,7 +234,7 @@ func TestRunErrors(t *testing.T) {
 				ok(s, "make", "build")
 				fails(s, postDeployPath)
 			},
-			wantErr: "run " + postDeployPath,
+			wantErr: "Failed to run " + postDeployPath,
 		},
 		{
 			name: "the tests fail",
@@ -244,13 +244,13 @@ func TestRunErrors(t *testing.T) {
 				ok(s, "make", "build")
 				fails(s, testScript)
 			},
-			wantErr: "e2e tests failed, or failed to run",
+			wantErr: "E2E tests failed, or failed to run",
 		},
 		{
 			name:    "devenv.yaml is not valid",
 			yaml:    "service: [",
 			stub:    func(*execstub.Stubs, execstub.Result) {},
-			wantErr: "parse devenv.yaml",
+			wantErr: "Failed to parse devenv.yaml",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

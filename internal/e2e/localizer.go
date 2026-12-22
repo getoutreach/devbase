@@ -6,7 +6,6 @@ package e2e
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/getoutreach/gobox/pkg/async"
@@ -56,16 +55,16 @@ func (r *runner) runLocalizer(ctx context.Context) (cleanup func(context.Context
 		// Preemptively ask for sudo to prevent input mangling with o.LocalApps
 		log.Info().Msg("You may get a sudo prompt so localizer can create tunnels")
 		if err := osStdInOutErr(r.ex.CommandContext(ctx, "sudo", "true")).Run(); err != nil {
-			return nil, fmt.Errorf("get root permissions: %w", err)
+			return nil, errors.Wrap(err, "Failed to get root permissions")
 		}
 
 		log.Info().Msg("Starting devenv tunnel")
 		devenv, err := r.newDevenvCmd(ctx, "tunnel")
 		if err != nil {
-			return nil, fmt.Errorf("create devenv tunnel command: %w", err)
+			return nil, errors.Wrap(err, "Failed to create devenv tunnel command")
 		}
 		if err := osStdInOutErr(devenv).Start(); err != nil {
-			return nil, fmt.Errorf("start devenv tunnel: %w", err)
+			return nil, errors.Wrap(err, "Failed to start devenv tunnel")
 		}
 
 		// Wait until localizer is running, max 1m

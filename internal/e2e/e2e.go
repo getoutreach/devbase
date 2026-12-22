@@ -8,7 +8,6 @@ package e2e
 import (
 	"context"
 	"encoding/xml"
-	"fmt"
 	"go/build"
 	"os"
 	"path/filepath"
@@ -318,7 +317,7 @@ func parseResultFromJunitReport() (bool, error) {
 func Run(ctx context.Context, ex exec.Exec, opts Options) error {
 	conf, err := box.EnsureBoxWithOptions(ctx)
 	if err != nil {
-		return fmt.Errorf("load box config: %w", err)
+		return errors.Wrap(err, "Failed to load box config")
 	}
 
 	return (&runner{ex: ex, opts: opts}).run(ctx, conf)
@@ -338,7 +337,7 @@ func (r *runner) run(ctx context.Context, conf *box.Config) error {
 	// No or_e2e build tags were found.
 	runE2ETests, err := shouldRunE2ETests()
 	if err != nil {
-		return fmt.Errorf("determine if e2e tests should be run: %w", err)
+		return errors.Wrap(err, "Failed to determine if e2e tests should be run")
 	}
 	if !runE2ETests {
 		log.Info().Msg("found no occurrences of or_e2e build tags, skipping e2e tests")
@@ -347,7 +346,7 @@ func (r *runner) run(ctx context.Context, conf *box.Config) error {
 
 	if r.opts.UseDevspace {
 		if err := r.runE2ETestsUsingDevspace(ctx, conf); err != nil {
-			return fmt.Errorf("run e2e tests using devspace: %w", err)
+			return errors.Wrap(err, "Failed to run e2e tests using devspace")
 		}
 		return nil
 	}
@@ -366,7 +365,7 @@ func (r *runner) run(ctx context.Context, conf *box.Config) error {
 
 	dc, err := config.FromFile("devenv.yaml")
 	if err != nil {
-		return fmt.Errorf("parse devenv.yaml, cannot run e2e tests for this repo: %w", err)
+		return errors.Wrap(err, "Failed to parse devenv.yaml, cannot run e2e tests for this repo")
 	}
 
 	if err := r.deployAndConfigure(ctx, dc); err != nil {
@@ -378,7 +377,7 @@ func (r *runner) run(ctx context.Context, conf *box.Config) error {
 		log.Info().Msgf("Running %s", postDeployScript)
 
 		if err := osStdInOutErr(r.ex.CommandContext(ctx, postDeployScript)).Run(); err != nil {
-			return fmt.Errorf("run %s: %w", postDeployScript, err)
+			return errors.Wrapf(err, "Failed to run %s", postDeployScript)
 		}
 	}
 
@@ -386,7 +385,7 @@ func (r *runner) run(ctx context.Context, conf *box.Config) error {
 	if !r.opts.SkipLocalizer {
 		closer, err := r.runLocalizer(ctx)
 		if err != nil {
-			return fmt.Errorf("run localizer: %w", err)
+			return errors.Wrap(err, "Failed to run localizer")
 		}
 		defer closer(ctx)
 	}
@@ -394,7 +393,7 @@ func (r *runner) run(ctx context.Context, conf *box.Config) error {
 	log.Info().Msg("Running e2e tests")
 	os.Setenv("TEST_TAGS", "or_test,or_e2e")
 	if err := osStdInOutErr(r.ex.CommandContext(ctx, "./.bootstrap/shell/test.sh")).Run(); err != nil {
-		return fmt.Errorf("e2e tests failed, or failed to run: %w", err)
+		return errors.Wrap(err, "E2E tests failed, or failed to run")
 	}
 
 	return nil
@@ -441,7 +440,7 @@ func (r *runner) deployAndConfigure(ctx context.Context, dc *config.Devenv) erro
 		g.Go(func() error {
 			log.Info().Msg("Running devconfig in background")
 			if err := r.runDevconfig(gctx); err != nil {
-				return fmt.Errorf("run devconfig: %w", err)
+				return errors.Wrap(err, "Failed to run devconfig")
 			}
 			log.Info().Msg("Running devconfig in background finished")
 			return nil
@@ -452,7 +451,7 @@ func (r *runner) deployAndConfigure(ctx context.Context, dc *config.Devenv) erro
 		if dc.Service {
 			log.Info().Msg("Deploying current application into cluster")
 			if err := r.runDevenvPassthrough(gctx, "apps", "deploy", "--with-deps", "."); err != nil {
-				return fmt.Errorf("deploy current application into devenv: %w", err)
+				return errors.Wrap(err, "Failed to deploy current application into devenv")
 			}
 			return nil
 		}
@@ -460,7 +459,7 @@ func (r *runner) deployAndConfigure(ctx context.Context, dc *config.Devenv) erro
 		// we want to build CLI application so that E2E tests can invoke it
 		log.Info().Msg("Building application")
 		if err := r.ex.CommandContext(gctx, "make", "build").Run(); err != nil {
-			return fmt.Errorf("build application: %w", err)
+			return errors.Wrap(err, "Error building application")
 		}
 		log.Info().Msg("Build done")
 		return nil
@@ -473,7 +472,7 @@ func (r *runner) deployAndConfigure(ctx context.Context, dc *config.Devenv) erro
 	if r.opts.RequireDevconfigAfterDeploy {
 		log.Info().Msg("Running devconfig")
 		if err := r.runDevconfig(ctx); err != nil {
-			return fmt.Errorf("run devconfig: %w", err)
+			return errors.Wrap(err, "Failed to run devconfig")
 		}
 	}
 
