@@ -289,6 +289,8 @@ func ruleForMessage(msg string) string {
 // recursively. Patterns are matched with doublestar semantics ("**"
 // matches zero or more path segments), consistent with the exclude
 // examples in scripts/devbase.yaml.
+//
+// Directories that excludesWholeDir reports are skipped unread.
 func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 	var files []string
 	for _, root := range paths {
@@ -306,7 +308,17 @@ func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 			if err != nil {
 				return err
 			}
-			if d.IsDir() || filepath.Ext(path) != ".graphql" {
+			if d.IsDir() {
+				// WalkDir reports the root as given ("." or "./src") but
+				// its descendants cleaned ("a", "src/a"), so their paths do
+				// not extend the root's and excludesWholeDir's reasoning
+				// fails for it.
+				if path != root && excludesWholeDir(excludes, path) {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if filepath.Ext(path) != ".graphql" {
 				return nil
 			}
 			files = appendIfIncluded(files, excludes, path)
@@ -319,6 +331,23 @@ func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 
 	sort.Strings(files)
 	return files, nil
+}
+
+// excludesWholeDir reports whether every file under dir is already
+// excluded, so the walk can skip dir without reading it. That holds only
+// when some pattern ends in "**" and matches dir itself: "**" then
+// absorbed k >= 0 trailing segments of dir, and any descendant has more
+// trailing segments, which "**" absorbs as well. A pattern that does not
+// end in "**" (for example "a/*", which matches the directory a/x but
+// not the file a/x/f.graphql) never allows this.
+func excludesWholeDir(excludes []string, dir string) bool {
+	for _, pattern := range excludes {
+		endsInDoublestar := pattern == "**" || strings.HasSuffix(pattern, "/**")
+		if endsInDoublestar && matchGlob(pattern, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 // appendIfIncluded appends path to files unless it matches one of

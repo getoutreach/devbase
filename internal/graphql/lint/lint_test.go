@@ -6,8 +6,11 @@
 package lint
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/getoutreach/devbase/v2/internal/graphql/config"
@@ -340,4 +343,206 @@ func TestMatchGlobDoublestarMatchesAnyDepth(t *testing.T) {
 		got := matchGlob(c.pattern, c.path)
 		assert.Equal(t, got, c.want, "matchGlob(%q, %q)", c.pattern, c.path)
 	}
+}
+
+func TestExcludesWholeDir(t *testing.T) {
+	cases := []struct {
+		name     string
+		excludes []string
+		dir      string
+		want     bool
+	}{
+		{"trailing doublestar prunes its prefix", []string{"dist/**"}, "dist", true},
+		{"trailing doublestar prunes a nested match", []string{"**/node_modules/**"}, "x/y/node_modules", true},
+		{"trailing doublestar prunes a top-level match", []string{"**/node_modules/**"}, "node_modules", true},
+		{"hidden directory pattern prunes .git", []string{"**/.*/**"}, ".git", true},
+		{"hidden directory pattern prunes a nested hidden directory", []string{"**/.*/**"}, "a/.cache", true},
+		{"hidden directory pattern keeps a visible directory", []string{"**/.*/**"}, "a/src", false},
+		{"lone doublestar prunes everything", []string{"**"}, "anything/at/all", true},
+		{"single star does not prune a matching directory", []string{"a/*"}, "a/x", false},
+		{"file glob does not prune", []string{"dist/*.graphql"}, "dist", false},
+		{"suffix glob does not prune", []string{"**/*.generated.graphql"}, "gen", false},
+		{"suffix glob does not prune a directory named like the pattern", []string{"**/*.generated.graphql"}, "a/x.generated.graphql", false},
+		{"inner doublestar does not prune", []string{"src/**/foo.graphql"}, "src", false},
+		{"inner doublestar does not prune a nested directory", []string{"src/**/foo.graphql"}, "src/a/b", false},
+		{"non-matching directory is kept", []string{"dist/**"}, "src", false},
+		{"deeper directory than the prefix matches too", []string{"dist/**"}, "dist/a/b", true},
+		{"any matching pattern is enough", []string{"a/*", "build/**"}, "build", true},
+		{"no patterns never prunes", nil, "dist", false},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, excludesWholeDir(c.excludes, c.dir), c.want,
+				"excludesWholeDir(%q, %q)", c.excludes, c.dir)
+		})
+	}
+}
+
+// findWithoutPruning is FindGraphQLFiles as it behaved before excluded
+// directories were pruned: every directory is walked and the exclude
+// patterns only ever filter file paths. It is the oracle the pruning
+// tests compare against.
+func findWithoutPruning(t *testing.T, root string, excludes []string) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || filepath.Ext(path) != ".graphql" {
+			return nil
+		}
+		files = appendIfIncluded(files, excludes, path)
+		return nil
+	})
+	assert.NilError(t, err)
+	slices.Sort(files)
+	return files
+}
+
+// writePruningTree builds a tree that mixes directories pruned by
+// trailing-doublestar patterns with ones that only look similar.
+func writePruningTree(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, path := range []string{
+		"schema/types.graphql",
+		"schema/shared.graphql",
+		"schema/nested/deep/types.graphql",
+		"a/top.graphql",
+		"a/x/f.graphql",
+		"a/x/y/g.graphql",
+		"dist/out.graphql",
+		"dist/sub/out.graphql",
+		"src/foo.graphql",
+		"src/a/foo.graphql",
+		"src/a/b/foo.graphql",
+		"src/a/b/bar.graphql",
+		"x/y/node_modules/pkg/schema.graphql",
+		"node_modules/pkg/schema.graphql",
+		".git/hooks/h.graphql",
+		"pkg/.cache/c.graphql",
+		"gen/a.generated.graphql",
+		"gen/b.graphql",
+		"notes/README.md",
+	} {
+		writeFile(t, dir, path, "type Foo { a: String }")
+	}
+	return dir
+}
+
+var pruningPatternSets = [][]string{
+	nil,
+	{"dist/**"},
+	{"**/node_modules/**"},
+	{"**/.*/**"},
+	{"**/node_modules/**", "**/.*/**", "dist/**"},
+	{"a/*"},
+	{"a/**"},
+	{"a/x/**"},
+	{"dist/*.graphql"},
+	{"**/*.generated.graphql"},
+	{"src/**/foo.graphql"},
+	{"**"},
+	{"**/shared.graphql", "gen/**", "a/*"},
+}
+
+// TestFindGraphQLFilesMatchesUnprunedWalk asserts that skipping
+// excluded directories never changes which files are returned, for a
+// mix of patterns and for the root forms a user can pass: absolute,
+// relative, "." and an uncleaned "./sub".
+func TestFindGraphQLFilesMatchesUnprunedWalk(t *testing.T) {
+	dir := writePruningTree(t)
+	t.Chdir(dir)
+
+	abs, err := filepath.Abs(dir)
+	assert.NilError(t, err)
+
+	for _, root := range []string{abs, ".", "./", "./src", "src", "./a/", "a/../a", "../" + filepath.Base(dir) + "/a"} {
+		for _, excludes := range pruningPatternSets {
+			t.Run(fmt.Sprintf("%s/%q", root, excludes), func(t *testing.T) {
+				want := findWithoutPruning(t, root, excludes)
+				got, err := FindGraphQLFiles([]string{root}, excludes)
+				assert.NilError(t, err)
+				assert.DeepEqual(t, got, want)
+			})
+		}
+	}
+}
+
+// TestFindGraphQLFilesPruningKeepsFilesTodayKeeps pins the cases where
+// pruning on a matching directory would be wrong:
+//   - "a/*" matches the directory a/x but not the file a/x/f.graphql.
+//   - With root ".", the root is reported as "." -- which "**/.*/**"
+//     matches -- but its files are reported as "a/b", without the "./",
+//     so they do not match and must still be linted.
+//   - "**" matches every path, so nothing is returned.
+func TestFindGraphQLFilesPruningKeepsFilesTodayKeeps(t *testing.T) {
+	cases := []struct {
+		name         string
+		excludes     []string
+		wantContains []string
+		wantAbsent   []string
+	}{
+		{
+			name:         "single star pattern keeps files under a matching directory",
+			excludes:     []string{"a/*"},
+			wantContains: []string{"a/x/f.graphql", "a/x/y/g.graphql"},
+			wantAbsent:   []string{"a/top.graphql"},
+		},
+		{
+			name:         "hidden directory pattern keeps files when the root is dot",
+			excludes:     []string{"**/.*/**"},
+			wantContains: []string{"schema/types.graphql"},
+			wantAbsent:   []string{".git/hooks/h.graphql", "pkg/.cache/c.graphql"},
+		},
+		{
+			name:       "lone doublestar excludes everything",
+			excludes:   []string{"**"},
+			wantAbsent: []string{"schema/types.graphql", "a/x/f.graphql", "src/foo.graphql"},
+		},
+	}
+
+	dir := writePruningTree(t)
+	t.Chdir(dir)
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := FindGraphQLFiles([]string{"."}, c.excludes)
+			assert.NilError(t, err)
+			for _, want := range c.wantContains {
+				assert.Assert(t, slices.Contains(got, want), "%s missing from %v", want, got)
+			}
+			for _, absent := range c.wantAbsent {
+				assert.Assert(t, !slices.Contains(got, absent), "%s unexpectedly in %v", absent, got)
+			}
+		})
+	}
+}
+
+// TestFindGraphQLFilesDoesNotReadExcludedDirs shows that pruning
+// happens: a directory nobody can read sits under an excluded one, and
+// the walk would fail on it if it descended.
+func TestFindGraphQLFilesDoesNotReadExcludedDirs(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a mode 000 directory, so the walk would not fail")
+	}
+
+	dir := t.TempDir()
+	kept := writeFile(t, dir, "src/types.graphql", "type Foo { a: String }")
+	writeFile(t, dir, "node_modules/pkg/schema.graphql", "type Bar { a: String }")
+	locked := filepath.Join(dir, "node_modules", "locked")
+	assert.NilError(t, os.Mkdir(locked, 0o755))
+	assert.NilError(t, os.Chmod(locked, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	got, err := FindGraphQLFiles([]string{dir}, []string{"**/node_modules/**"})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{kept})
+
+	// Without a trailing-doublestar pattern the walk must still read the
+	// directory, so the failure is real and the test above proves pruning.
+	_, err = FindGraphQLFiles([]string{dir}, []string{"**/node_modules/*"})
+	assert.ErrorContains(t, err, "locked")
 }
