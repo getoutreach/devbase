@@ -582,3 +582,11 @@ func TestFindGraphQLFilesDoesNotReadExcludedDirs(t *testing.T) {
 	_, err = FindGraphQLFiles([]string{dir}, []string{"**/node_modules/*"})
 	assert.ErrorContains(t, err, "locked")
 }
+
+// TestMatchGlobMatchesOSSeparatedPaths matches an OS-separated path
+// against a "/" pattern; the two differ only on Windows.
+func TestMatchGlobMatchesOSSeparatedPaths(t *testing.T) {
+	path := filepath.Join("a", "node_modules", "pkg", "f.graphql")
+
+	assert.Assert(t, matchGlob("**/node_modules/**", path))
+}
