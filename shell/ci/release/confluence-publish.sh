@@ -23,6 +23,9 @@ source "${LIB_DIR}/bootstrap.sh"
 # shellcheck source=../../lib/shell.sh
 source "${LIB_DIR}/shell.sh"
 
+# Cloud ID of outreach-io.atlassian.net, from https://outreach-io.atlassian.net/_edge/tenant_info
+CONFLUENCE_GATEWAY_URL="https://api.atlassian.com/ex/confluence/74570b23-8e0a-4453-a336-43a98125368f"
+
 srcPath=$(get_repo_directory)
 info "srcPath: ${srcPath}"
 
@@ -61,8 +64,12 @@ while read -r file; do
     } >>"$updatedName"
 
     # Push to confluence
-    retry 5 5 "$GOBIN" "github.com/kovetskiy/mark@$(get_application_version "kovetskiy/mark")" \
-      --minor-edit -u "${CONFLUENCE_USERNAME}" -p "${CONFLUENCE_API_TOKEN}" -b https://outreach-io.atlassian.net/wiki \
+    #
+    # The base URL names the api.atlassian.com gateway, not the site URL. Atlassian removed the
+    # v1 page lookup (GET /wiki/rest/api/content) on the site URL (410 Gone). Through the
+    # gateway, mark uses the v2 page API.
+    retry 5 5 "$GOBIN" "github.com/kovetskiy/mark/v17/cmd/mark@$(get_application_version "kovetskiy/mark")" \
+      publish --minor-edit -u "${CONFLUENCE_USERNAME}" -p "${CONFLUENCE_API_TOKEN}" -b "${CONFLUENCE_GATEWAY_URL}" \
       -f "${updatedName}"
 
     # Delete generated file.
