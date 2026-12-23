@@ -290,7 +290,9 @@ func ruleForMessage(msg string) string {
 // matches zero or more path segments), consistent with the exclude
 // examples in scripts/devbase.yaml.
 //
-// Directories that excludesWholeDir reports are skipped unread.
+// A directory root is always walked. A directory below a root is skipped
+// without being read when an exclude pattern ending in "**" matches it,
+// so an unreadable directory inside it is not an error.
 func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 	var files []string
 	for _, root := range paths {
@@ -341,13 +343,14 @@ func collectGraphQLFiles(root string, excludes []string, files *[]string) fs.Wal
 	}
 }
 
-// excludesWholeDir reports whether every file under dir is already
-// excluded, so the walk can skip dir without reading it. That holds only
-// when some pattern ends in "**" and matches dir itself: "**" then
-// absorbed k >= 0 trailing segments of dir, and any descendant has more
-// trailing segments, which "**" absorbs as well. A pattern that does not
-// end in "**" (for example "a/*", which matches the directory a/x but
-// not the file a/x/f.graphql) never allows this.
+// excludesWholeDir reports whether a single exclude pattern already
+// excludes every file under dir, so the walk can skip dir without reading
+// it. A false result means "not known": other patterns may still exclude
+// every file. A pattern ending in "**" that matches dir itself qualifies:
+// "**" then absorbed k >= 0 trailing segments of dir, and any descendant
+// has more trailing segments, which "**" absorbs as well. A pattern that
+// does not end in "**" never qualifies. For example, "a/*" matches the
+// directory a/x but not the file a/x/f.graphql.
 func excludesWholeDir(excludes []string, dir string) bool {
 	for _, pattern := range excludes {
 		endsInDoublestar := pattern == "**" || strings.HasSuffix(pattern, "/**")
