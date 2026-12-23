@@ -484,6 +484,7 @@ func TestFindGraphQLFilesPruningKeepsFilesTodayKeeps(t *testing.T) {
 		excludes     []string
 		wantContains []string
 		wantAbsent   []string
+		wantEmpty    bool
 	}{
 		{
 			name:         "single star pattern keeps files under a matching directory",
@@ -498,9 +499,9 @@ func TestFindGraphQLFilesPruningKeepsFilesTodayKeeps(t *testing.T) {
 			wantAbsent:   []string{".git/hooks/h.graphql", "pkg/.cache/c.graphql"},
 		},
 		{
-			name:       "lone doublestar excludes everything",
-			excludes:   []string{"**"},
-			wantAbsent: []string{"schema/types.graphql", "a/x/f.graphql", "src/foo.graphql"},
+			name:      "lone doublestar excludes everything",
+			excludes:  []string{"**"},
+			wantEmpty: true,
 		},
 	}
 
@@ -511,6 +512,9 @@ func TestFindGraphQLFilesPruningKeepsFilesTodayKeeps(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := FindGraphQLFiles([]string{"."}, c.excludes)
 			assert.NilError(t, err)
+			if c.wantEmpty {
+				assert.Equal(t, len(got), 0, "got %v", got)
+			}
 			for _, want := range c.wantContains {
 				assert.Assert(t, slices.Contains(got, want), "%s missing from %v", want, got)
 			}
@@ -521,21 +525,53 @@ func TestFindGraphQLFilesPruningKeepsFilesTodayKeeps(t *testing.T) {
 	}
 }
 
-// TestFindGraphQLFilesDoesNotReadExcludedDirs shows that pruning
-// happens: a directory nobody can read sits under an excluded one, and
-// the walk would fail on it if it descended.
-func TestFindGraphQLFilesDoesNotReadExcludedDirs(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root can read a mode 000 directory, so the walk would not fail")
+// TestCollectGraphQLFilesSkipsExcludedDirsButNotTheRoot checks the
+// walk callback's SkipDir wiring directly, so it holds when the tests
+// run as a user who can read any directory.
+func TestCollectGraphQLFilesSkipsExcludedDirsButNotTheRoot(t *testing.T) {
+	info, err := os.Stat(t.TempDir())
+	assert.NilError(t, err)
+	dir := fs.FileInfoToDirEntry(info)
+
+	cases := []struct {
+		name     string
+		root     string
+		path     string
+		excludes []string
+		want     error
+	}{
+		{"excluded directory is skipped", ".", "x/node_modules", []string{"**/node_modules/**"}, fs.SkipDir},
+		{"directory no pattern prunes is walked", ".", "x/src", []string{"**/node_modules/**"}, nil},
+		{"directory only a non-doublestar pattern matches is walked", ".", "a/x", []string{"a/*"}, nil},
+		{"root matching a pattern is walked", ".", ".", []string{"**/.*/**"}, nil},
+		{"uncleaned root matching a pattern is walked", "./src", "./src", []string{"**/.*/**"}, nil},
+		{"root is walked even when a lone doublestar excludes it", "src", "src", []string{"**"}, nil},
 	}
 
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var files []string
+			got := collectGraphQLFiles(c.root, c.excludes, &files)(c.path, dir, nil)
+			assert.Equal(t, got, c.want)
+			assert.Equal(t, len(files), 0, "directories are never collected: %v", files)
+		})
+	}
+}
+
+// TestFindGraphQLFilesDoesNotReadExcludedDirs shows that pruning
+// happens end to end: a directory nobody can read sits under an excluded
+// one, and the walk would fail on it if it descended.
+func TestFindGraphQLFilesDoesNotReadExcludedDirs(t *testing.T) {
 	dir := t.TempDir()
 	kept := writeFile(t, dir, "src/types.graphql", "type Foo { a: String }")
 	writeFile(t, dir, "node_modules/pkg/schema.graphql", "type Bar { a: String }")
 	locked := filepath.Join(dir, "node_modules", "locked")
 	assert.NilError(t, os.Mkdir(locked, 0o755))
-	assert.NilError(t, os.Chmod(locked, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	assert.NilError(t, os.Chmod(locked, 0o000))
+	if _, err := os.ReadDir(locked); err == nil {
+		t.Skip("this user or filesystem can read a mode 000 directory, so the walk would not fail")
+	}
 
 	got, err := FindGraphQLFiles([]string{dir}, []string{"**/node_modules/**"})
 	assert.NilError(t, err)

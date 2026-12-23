@@ -304,26 +304,7 @@ func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 			continue
 		}
 
-		walkErr := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				// WalkDir reports the root as given ("." or "./src") but
-				// its descendants cleaned ("a", "src/a"), so their paths do
-				// not extend the root's and excludesWholeDir's reasoning
-				// fails for it.
-				if path != root && excludesWholeDir(excludes, path) {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if filepath.Ext(path) != ".graphql" {
-				return nil
-			}
-			files = appendIfIncluded(files, excludes, path)
-			return nil
-		})
+		walkErr := filepath.WalkDir(root, collectGraphQLFiles(root, excludes, &files))
 		if walkErr != nil {
 			return nil, fmt.Errorf("walk %s: %w", root, walkErr)
 		}
@@ -331,6 +312,33 @@ func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 
 	sort.Strings(files)
 	return files, nil
+}
+
+// collectGraphQLFiles returns the filepath.WalkDir callback that
+// FindGraphQLFiles uses to walk root. It appends each non-excluded
+// *.graphql file to files and skips each directory that excludesWholeDir
+// reports.
+func collectGraphQLFiles(root string, excludes []string, files *[]string) fs.WalkDirFunc {
+	return func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			// WalkDir reports the root as given ("." or "./src") but
+			// its descendants cleaned ("a", "src/a"), so their paths do
+			// not extend the root's and excludesWholeDir's reasoning
+			// fails for it.
+			if path != root && excludesWholeDir(excludes, path) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".graphql" {
+			return nil
+		}
+		*files = appendIfIncluded(*files, excludes, path)
+		return nil
+	}
 }
 
 // excludesWholeDir reports whether every file under dir is already
