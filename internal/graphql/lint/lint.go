@@ -385,7 +385,7 @@ func matchesAny(patterns []string, path string) bool {
 // or more path segments (doublestar semantics). Every other segment is
 // matched against the corresponding path segment with filepath.Match,
 // so "*", "?", and character classes work within a single segment but
-// never cross a "/". path may use the OS separator.
+// never cross a "/". Paths may use the OS separator.
 func matchGlob(pattern, path string) bool {
 	return matchSegments(strings.Split(pattern, "/"), strings.Split(filepath.ToSlash(path), "/"))
 }
