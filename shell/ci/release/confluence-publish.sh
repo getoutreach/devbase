@@ -17,6 +17,9 @@ GOBIN="${DIR}/../../gobin.sh"
 # shellcheck source=../../lib/bootstrap.sh
 source "${LIB_DIR}/bootstrap.sh"
 
+# shellcheck source=../../lib/box.sh
+source "${LIB_DIR}/box.sh"
+
 # shellcheck source=../../lib/logging.sh
 source "${LIB_DIR}/logging.sh"
 
@@ -69,7 +72,7 @@ while read -r file; do
     {
       echo ""
       echo "_________________"
-      echo "Do not edit! This page is generated from a [markdown file in github](https://github.com/getoutreach/$(get_app_name)/blob/${defaultBranch}/${file}). Inline comments on this page are NOT preserved."
+      echo "Do not edit! This page is generated from a [markdown file in github](https://github.com/$(get_box_field org)/$(get_app_name)/blob/${defaultBranch}/${file}). Inline comments on this page are NOT preserved."
     } >>"$updatedName"
 
     # Push to confluence
