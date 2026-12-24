@@ -14,11 +14,14 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 LIB_DIR="${DIR}/../../lib"
 GOBIN="${DIR}/../../gobin.sh"
 
+# shellcheck source=../../lib/bootstrap.sh
+source "${LIB_DIR}/bootstrap.sh"
+
 # shellcheck source=../../lib/logging.sh
 source "${LIB_DIR}/logging.sh"
 
-# shellcheck source=../../lib/bootstrap.sh
-source "${LIB_DIR}/bootstrap.sh"
+# shellcheck source=../../lib/mise/stub.sh
+source "${LIB_DIR}/mise/stub.sh"
 
 # shellcheck source=../../lib/shell.sh
 source "${LIB_DIR}/shell.sh"
@@ -70,11 +73,7 @@ while read -r file; do
     } >>"$updatedName"
 
     # Push to confluence
-    #
-    # The base URL names the api.atlassian.com gateway, not the site URL. Atlassian removed the
-    # v1 page lookup (GET /wiki/rest/api/content) on the site URL (410 Gone). Through the
-    # gateway, mark uses the v2 page API.
-    retry 5 5 "$GOBIN" "github.com/kovetskiy/mark/v17/cmd/mark@$(get_application_version "kovetskiy/mark")" \
+    mise_exec_tool_with_bin github:kovetskiy/mark mark \
       publish --minor-edit -u "${CONFLUENCE_USERNAME}" -p "${CONFLUENCE_API_TOKEN}" -b "${CONFLUENCE_GATEWAY_URL}" \
       -f "${updatedName}"
 

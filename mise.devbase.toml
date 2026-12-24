@@ -30,3 +30,5 @@ tombi = "0.7.27"
 "github:getoutreach/lintroller" = "1.21.0"
 "github:getoutreach/stencil" = "1.47.1"
 "go:golang.org/x/tools/cmd/goimports" = "0.43.0"
+# Confluence publishing
+"github:kovetskiy/mark" = "latest"
