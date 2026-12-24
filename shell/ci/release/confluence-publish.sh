@@ -29,14 +29,7 @@ source "${LIB_DIR}/mise/stub.sh"
 # shellcheck source=../../lib/shell.sh
 source "${LIB_DIR}/shell.sh"
 
-# Look up the cloud ID of the Confluence site. The tenant_info endpoint is public.
-CONFLUENCE_SITE_URL="https://outreach-io.atlassian.net"
-if ! cloudID="$(curl --fail --silent --show-error --retry 5 --retry-delay 5 \
-  "${CONFLUENCE_SITE_URL}/_edge/tenant_info" | "$YQ" -r '.cloudId')" || [[ -z $cloudID || $cloudID == "null" ]]; then
-  error "unable to look up the cloud ID of ${CONFLUENCE_SITE_URL}"
-  exit 1
-fi
-CONFLUENCE_GATEWAY_URL="https://api.atlassian.com/ex/confluence/${cloudID}"
+CONFLUENCE_GATEWAY_URL="https://api.atlassian.com/ex/confluence/$(get_box_field confluence.cloudID)"
 
 srcPath=$(get_repo_directory)
 info "srcPath: ${srcPath}"
