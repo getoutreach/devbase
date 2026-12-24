@@ -36,6 +36,7 @@ type yqFlags struct {
 	SortKeys      bool `short:"S" long:"sort-keys"`
 	ASCIIOutput   bool `short:"a" long:"ascii-output"`
 	Version       bool `short:"V" long:"version"`
+	Help          bool `short:"h" long:"help"`
 
 	Arg       map[string]string `long:"arg" args:"name value"`
 	ArgJSON   map[string]string `long:"argjson" args:"name value"`

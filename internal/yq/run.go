@@ -49,15 +49,33 @@ type inputFormat struct {
 	// validate, when set, runs before Validate and rejects flags this
 	// format cannot honor.
 	validate func(*yqFlags) error
+	// summary is the one-line description at the top of the usage text.
+	summary string
+	// note, when set, is one more sentence that follows summary in the
+	// usage text.
+	note string
+	// yamlFlags is whether the usage text lists the YAML-only flags.
+	yamlFlags bool
 }
 
 //nolint:gochecknoglobals // Why: read-only lookup tables.
 var (
 	// yamlInput is the input format of `devbase yq`.
-	yamlInput = inputFormat{name: "yq", decode: SplitYAMLDocumentsWithNodes}
+	yamlInput = inputFormat{
+		name:      "yq",
+		decode:    SplitYAMLDocumentsWithNodes,
+		summary:   YAMLSummary,
+		yamlFlags: true,
+	}
 
 	// tomlInput is the input format of `devbase tomlq`.
-	tomlInput = inputFormat{name: "tomlq", decode: decodeTOMLInput, validate: validateTOML}
+	tomlInput = inputFormat{
+		name:     "tomlq",
+		decode:   decodeTOMLInput,
+		validate: validateTOML,
+		summary:  TOMLSummary,
+		note:     "The output is always JSON.",
+	}
 )
 
 // run is Main and MainTOML's shared implementation.
@@ -66,6 +84,16 @@ func run(ctx context.Context, in inputFormat, args []string, stdin io.Reader, st
 	if err != nil {
 		return fail(stderr, in.name, "%v", err)
 	}
+
+	// -h/--help wins over the checks below, so it works even next to a
+	// flag that Validate rejects. A parse error above, such as an unknown
+	// flag, is still reported first. cli/v3 cannot handle help for us: see
+	// newYqCommand.
+	if flags.Help {
+		fmt.Fprint(stdout, usageText(in))
+		return 0
+	}
+
 	if in.validate != nil {
 		if err := in.validate(flags); err != nil {
 			return fail(stderr, in.name, "%v", err)

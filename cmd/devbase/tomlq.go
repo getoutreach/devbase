@@ -13,11 +13,12 @@ import (
 
 // newTomlqCommand returns the "tomlq" command: the same jq-compatible
 // query engine as "yq", reading TOML input and writing JSON. See
-// newYqCommand for why SkipFlagParsing is set.
+// newYqCommand for why SkipFlagParsing is set and why internal/yq
+// handles help.
 func newTomlqCommand() *cli.Command {
 	return &cli.Command{
 		Name:            "tomlq",
-		Usage:           "Evaluate a jq-compatible filter against TOML input",
+		Usage:           yq.TOMLSummary,
 		ArgsUsage:       "<filter> [file...]",
 		SkipFlagParsing: true,
 		HideHelp:        true,
