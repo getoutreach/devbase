@@ -289,6 +289,10 @@ func ruleForMessage(msg string) string {
 // recursively. Patterns are matched with doublestar semantics ("**"
 // matches zero or more path segments), consistent with the exclude
 // examples in scripts/devbase.yaml.
+//
+// A directory root is always walked. A directory below a root is skipped
+// without being read when an exclude pattern ending in "**" matches it,
+// so an unreadable directory inside it is not an error.
 func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 	var files []string
 	for _, root := range paths {
@@ -302,16 +306,7 @@ func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 			continue
 		}
 
-		walkErr := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() || filepath.Ext(path) != ".graphql" {
-				return nil
-			}
-			files = appendIfIncluded(files, excludes, path)
-			return nil
-		})
+		walkErr := filepath.WalkDir(root, collectGraphQLFiles(root, excludes, &files))
 		if walkErr != nil {
 			return nil, fmt.Errorf("walk %s: %w", root, walkErr)
 		}
@@ -319,6 +314,51 @@ func FindGraphQLFiles(paths, excludes []string) ([]string, error) {
 
 	sort.Strings(files)
 	return files, nil
+}
+
+// collectGraphQLFiles returns the filepath.WalkDir callback that
+// FindGraphQLFiles uses to walk root. It appends each non-excluded
+// *.graphql file to files and skips each directory that excludesWholeDir
+// reports.
+func collectGraphQLFiles(root string, excludes []string, files *[]string) fs.WalkDirFunc {
+	return func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			// WalkDir reports the root as given ("." or "./src") but
+			// its descendants cleaned ("a", "src/a"), so their paths do
+			// not extend the root's and excludesWholeDir's reasoning
+			// fails for it.
+			if path != root && excludesWholeDir(excludes, path) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".graphql" {
+			return nil
+		}
+		*files = appendIfIncluded(*files, excludes, path)
+		return nil
+	}
+}
+
+// excludesWholeDir reports whether a single exclude pattern already
+// excludes every file under dir, so the walk can skip dir without reading
+// it. A false result means "not known": other patterns may still exclude
+// every file. A pattern ending in "**" that matches dir itself qualifies:
+// "**" then absorbed k >= 0 trailing segments of dir, and any descendant
+// has more trailing segments, which "**" absorbs as well. A pattern that
+// does not end in "**" never qualifies. For example, "a/*" matches the
+// directory a/x but not the file a/x/f.graphql.
+func excludesWholeDir(excludes []string, dir string) bool {
+	for _, pattern := range excludes {
+		endsInDoublestar := pattern == "**" || strings.HasSuffix(pattern, "/**")
+		if endsInDoublestar && matchGlob(pattern, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 // appendIfIncluded appends path to files unless it matches one of
@@ -345,9 +385,9 @@ func matchesAny(patterns []string, path string) bool {
 // or more path segments (doublestar semantics). Every other segment is
 // matched against the corresponding path segment with filepath.Match,
 // so "*", "?", and character classes work within a single segment but
-// never cross a "/".
+// never cross a "/". Paths may use the OS separator.
 func matchGlob(pattern, path string) bool {
-	return matchSegments(strings.Split(pattern, "/"), strings.Split(path, "/"))
+	return matchSegments(strings.Split(pattern, "/"), strings.Split(filepath.ToSlash(path), "/"))
 }
 
 // matchSegments reports whether path's segments match pattern's, per
