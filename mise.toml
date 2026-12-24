@@ -19,7 +19,6 @@ enter = ["$MISE_PROJECT_ROOT/scripts/devbase.sh"]
 ## <</Stencil::Block>>
 
 [tools]
-"npm:prettier" = "3"
 circleci = "0.1.34950"
 ## <<Stencil::Block(customMiseTools)>>
 bats = "latest"

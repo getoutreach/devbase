@@ -67,7 +67,3 @@ url_api = "https://api.github.com/repos/CircleCI-Public/circleci-cli/releases/as
 checksum = "sha256:6f3fca347ee19fdf40a41d9e151bcbcb06c99ce0c1838a9dac11d503075fcd84"
 url = "https://github.com/CircleCI-Public/circleci-cli/releases/download/v0.1.34950/circleci-cli_0.1.34950_windows_amd64.zip"
 url_api = "https://api.github.com/repos/CircleCI-Public/circleci-cli/releases/assets/384822791"
-
-[[tools."npm:prettier"]]
-version = "3.10.1"
-backend = "npm:prettier"
