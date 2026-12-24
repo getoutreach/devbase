@@ -12,16 +12,23 @@ set -e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 LIB_DIR="${DIR}/../../lib"
-GOBIN="${DIR}/../../gobin.sh"
-
-# shellcheck source=../../lib/logging.sh
-source "${LIB_DIR}/logging.sh"
 
 # shellcheck source=../../lib/bootstrap.sh
 source "${LIB_DIR}/bootstrap.sh"
 
+# shellcheck source=../../lib/box.sh
+source "${LIB_DIR}/box.sh"
+
+# shellcheck source=../../lib/logging.sh
+source "${LIB_DIR}/logging.sh"
+
+# shellcheck source=../../lib/mise/stub.sh
+source "${LIB_DIR}/mise/stub.sh"
+
 # shellcheck source=../../lib/shell.sh
 source "${LIB_DIR}/shell.sh"
+
+CONFLUENCE_GATEWAY_URL="https://api.atlassian.com/ex/confluence/$(get_box_field confluence.cloudID)"
 
 srcPath=$(get_repo_directory)
 info "srcPath: ${srcPath}"
@@ -48,7 +55,7 @@ while read -r file; do
     pushd "$fileDirName" >/dev/null || exit 1
 
     # Render
-    "$GOBIN" "github.com/getoutreach/markdowntools/cmd/visualizemd@$(get_application_version "getoutreach/markdowntools/visualizemd")" \
+    mise_exec_tool_with_bin go:github.com/getoutreach/markdowntools/cmd/visualizemd visualizemd \
       -umlusername internal_access_user -umlpassword "${UML_PASSWORD}" -umlserver https://rolling.mi.outreach-dev.com/api/internal/plantuml \
       -mermaidusername internal_access_user -mermaidpassword "${UML_PASSWORD}" -mermaidserver https://rolling.mi.outreach-dev.com/api/internal/mermaid \
       -u "${CONFLUENCE_USERNAME}" -p "${CONFLUENCE_API_TOKEN}" -no-add-parent -f "${fileBaseName}" -o "${updatedName}"
@@ -57,12 +64,12 @@ while read -r file; do
     {
       echo ""
       echo "_________________"
-      echo "Do not edit! This page is generated from a [markdown file in github](https://github.com/getoutreach/$(get_app_name)/blob/${defaultBranch}/${file}). Inline comments on this page are NOT preserved."
+      echo "Do not edit! This page is generated from a [markdown file in github](https://github.com/$(get_box_field org)/$(get_app_name)/blob/${defaultBranch}/${file}). Inline comments on this page are NOT preserved."
     } >>"$updatedName"
 
     # Push to confluence
-    retry 5 5 "$GOBIN" "github.com/kovetskiy/mark@$(get_application_version "kovetskiy/mark")" \
-      --minor-edit -u "${CONFLUENCE_USERNAME}" -p "${CONFLUENCE_API_TOKEN}" -b https://outreach-io.atlassian.net/wiki \
+    mise_exec_tool_with_bin github:kovetskiy/mark mark \
+      publish --minor-edit -u "${CONFLUENCE_USERNAME}" -p "${CONFLUENCE_API_TOKEN}" -b "${CONFLUENCE_GATEWAY_URL}" \
       -f "${updatedName}"
 
     # Delete generated file.
