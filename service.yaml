@@ -34,7 +34,6 @@ arguments:
   versions:
     mise:
       hard: "2026.8.9"
-    prettier: "3"
     urfave-cli: v3
 modules:
   - name: github.com/getoutreach/stencil-circleci
