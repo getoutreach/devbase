@@ -12,7 +12,6 @@ set -e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 LIB_DIR="${DIR}/../../lib"
-GOBIN="${DIR}/../../gobin.sh"
 
 # shellcheck source=../../lib/bootstrap.sh
 source "${LIB_DIR}/bootstrap.sh"
@@ -56,7 +55,7 @@ while read -r file; do
     pushd "$fileDirName" >/dev/null || exit 1
 
     # Render
-    "$GOBIN" "github.com/getoutreach/markdowntools/cmd/visualizemd@$(get_application_version "getoutreach/markdowntools/visualizemd")" \
+    mise_exec_tool_with_bin go:github.com/getoutreach/markdowntools/cmd/visualizemd visualizemd \
       -umlusername internal_access_user -umlpassword "${UML_PASSWORD}" -umlserver https://rolling.mi.outreach-dev.com/api/internal/plantuml \
       -mermaidusername internal_access_user -mermaidpassword "${UML_PASSWORD}" -mermaidserver https://rolling.mi.outreach-dev.com/api/internal/mermaid \
       -u "${CONFLUENCE_USERNAME}" -p "${CONFLUENCE_API_TOKEN}" -no-add-parent -f "${fileBaseName}" -o "${updatedName}"

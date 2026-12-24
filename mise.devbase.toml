@@ -32,3 +32,4 @@ tombi = "0.7.27"
 "go:golang.org/x/tools/cmd/goimports" = "0.43.0"
 # Confluence publishing
 "github:kovetskiy/mark" = "latest"
+"go:github.com/getoutreach/markdowntools/cmd/visualizemd" = "malept/dt-6149/fix/go-mod-module-name"

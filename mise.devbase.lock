@@ -437,6 +437,10 @@ checksum = "sha256:16166b82b8764818baeda37806419007c72c82741c9bb6970703ea9fe71e2
 url = "https://github.com/google/go-jsonnet/releases/download/v0.19.1/go-jsonnet_0.19.1_Windows_x86_64.tar.gz"
 url_api = "https://api.github.com/repos/google/go-jsonnet/releases/assets/82498280"
 
+[[tools."go:github.com/getoutreach/markdowntools/cmd/visualizemd"]]
+version = "malept/dt-6149/fix/go-mod-module-name"
+backend = "go:github.com/getoutreach/markdowntools/cmd/visualizemd"
+
 [[tools."go:github.com/go-delve/delve/cmd/dlv"]]
 version = "1.27.2"
 backend = "go:github.com/go-delve/delve/cmd/dlv"
